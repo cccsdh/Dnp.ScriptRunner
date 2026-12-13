@@ -1,4 +1,6 @@
-# Dnp.ScriptRunner.Core
+# DoughnutsPublishing.ScriptRunner
+
+The `Dnp.ScriptRunner.Core` library (namespace `Dnp.ScriptRunner`), published on NuGet as `DoughnutsPublishing.ScriptRunner`.
 
 **Embeddable SQL script runner for .NET.** Run `.sql` files, `.txt` script lists and inline SQL against
 **PostgreSQL, SQL Server, MySQL, Oracle, IBM DB2 and SQLite** directly from your own application, and generate
@@ -11,7 +13,7 @@ from an ASP.NET Core startup, a worker service, a deployment tool, an integratio
 ## Install
 
 ```bash
-dotnet add package Dnp.ScriptRunner.Core
+dotnet add package DoughnutsPublishing.ScriptRunner
 ```
 
 Or reference the project from source:

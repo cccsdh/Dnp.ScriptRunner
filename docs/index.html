@@ -201,7 +201,7 @@
           View source
         </a>
       </div>
-      <p class="dl-meta" id="dl-meta">Windows x64 (.zip) and Linux x64 (.tar.gz) &middot; requires the <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 runtime</a> &middot; <a href="https://github.com/cccsdh/Dnp.ScriptRunner/releases">All releases</a></p>
+      <p class="dl-meta" id="dl-meta">Windows x64 (.zip) and Linux x64 (.tar.gz), or <code>dotnet tool install -g DoughnutsPublishing.ScriptRunner.Tool</code> &middot; requires the <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 runtime</a> &middot; <a href="https://github.com/cccsdh/Dnp.ScriptRunner/releases">All releases</a></p>
       <div class="badges">
         <a href="https://github.com/cccsdh/Dnp.ScriptRunner/actions/workflows/build-windows.yml"><img src="https://github.com/cccsdh/Dnp.ScriptRunner/actions/workflows/build-windows.yml/badge.svg" alt="Windows build status"></a>
         <a href="https://github.com/cccsdh/Dnp.ScriptRunner/actions/workflows/build-linux.yml"><img src="https://github.com/cccsdh/Dnp.ScriptRunner/actions/workflows/build-linux.yml/badge.svg" alt="Linux build status"></a>
@@ -280,21 +280,26 @@
       </div>
       <div class="steps">
         <div class="step">
-          <h3>1. Build</h3>
-          <p>Requires the <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 SDK</a>.</p>
-          <div class="code"><button class="copy" type="button">Copy</button><pre><code>git clone https://github.com/cccsdh/Dnp.ScriptRunner.git
+          <h3>1. Install</h3>
+          <p>Install the .NET tool (needs the <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 runtime</a>; Windows x64 and Linux x64), or use a download above. The tool includes example scripts: <code>scriptrunner --copy-examples ./examples</code> copies them to a folder you choose.</p>
+          <div class="code"><button class="copy" type="button">Copy</button><pre><code>dotnet tool install -g DoughnutsPublishing.ScriptRunner.Tool
+
+<span class="c"># Or build from source (.NET 10 SDK)</span>
+git clone https://github.com/cccsdh/Dnp.ScriptRunner.git
 cd Dnp.ScriptRunner
-dotnet restore
 dotnet build --configuration Release</code></pre></div>
         </div>
         <div class="step">
           <h3>2. Run interactively</h3>
           <p>ScriptRunner prompts you for the database type, the connection and the scripts to run.</p>
-          <div class="code"><button class="copy" type="button">Copy</button><pre><code>dotnet run --project ./ScriptRunner/Dnp.ScriptRunner.csproj</code></pre></div>
+          <div class="code"><button class="copy" type="button">Copy</button><pre><code>scriptrunner
+
+<span class="c"># From a source build</span>
+dotnet run --project ./ScriptRunner/Dnp.ScriptRunner.csproj</code></pre></div>
         </div>
         <div class="step">
           <h3>3. Or run non-interactively from the command line</h3>
-          <p>Pass the provider, connection and scripts folder as options, optionally followed by the files to run. ScriptRunner never prompts, so CI/CD pipelines, scheduled jobs and other programs can start it as a process.</p>
+          <p>Pass the provider, connection and scripts folder as options, optionally followed by the files to run. The examples use the release executable, <code>Dnp.ScriptRunner</code>; with the .NET tool, run <code>scriptrunner</code> instead. ScriptRunner never prompts, so CI/CD pipelines, scheduled jobs and other programs can start it as a process.</p>
           <div class="code"><button class="copy" type="button">Copy</button><pre><code><span class="c"># Run every script in the folder, in name order</span>
 Dnp.ScriptRunner <span class="k">--provider</span> PostgreSQL <span class="k">--connection</span> <span class="s">"Host=localhost;Username=app;Password=pass;Database=mydb"</span> <span class="k">--dir</span> <span class="s">/home/me/scripts</span>
 
@@ -328,6 +333,7 @@ Dnp.ScriptRunner <span class="k">-p</span> Sqlite <span class="k">-c</span> <spa
                 <tr><td><code>-o</code>, <code>--output json</code></td><td>Print a machine-readable summary on stdout; progress goes to stderr</td></tr>
                 <tr><td><code>--save</code></td><td>Save the connection and folder for the interactive mode (never done unless asked)</td></tr>
                 <tr><td><code>--workflow-upsert</code></td><td>Treat <code>INSERT INTO Workflows</code> statements that use an embedded file as an upsert on <code>Name</code></td></tr>
+                <tr><td><code>--copy-examples &lt;folder&gt;</code></td><td>Copy the bundled example scripts into a folder and exit</td></tr>
                 <tr><td><code>-h</code>, <code>--help</code></td><td>Show every option</td></tr>
               </tbody>
             </table>
@@ -378,7 +384,7 @@ Dnp.ScriptRunner <span class="k">-p</span> Sqlite <span class="k">-c</span> <spa
             <li>Never prompts, and never writes files you didn't ask for</li>
           </ul>
           <div class="code" style="margin-top:20px"><button class="copy" type="button">Copy</button><pre><code><span class="c"># From NuGet, or reference the project from source</span>
-dotnet add package Dnp.ScriptRunner.Core
+dotnet add package DoughnutsPublishing.ScriptRunner
 dotnet add reference ScriptRunner.Core/Dnp.ScriptRunner.Core.csproj</code></pre></div>
           <p style="margin-top:12px;color:var(--muted);font-size:15px">Full API reference: <a href="https://github.com/cccsdh/Dnp.ScriptRunner/blob/main/ScriptRunner.Core/README.md">ScriptRunner.Core README</a>.</p>
         </div>

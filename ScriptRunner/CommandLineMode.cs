@@ -44,6 +44,9 @@ namespace Dnp.ScriptRunner
             if (parsed.ShowHelp is { } helpResult)
                 return RequestOutcome.Exit(helpResult.Invoke());
 
+            if (parsed.CopyExamplesTo is { } examplesTarget)
+                return RequestOutcome.Exit(CopyExamples(examplesTarget));
+
             if (parsed.Errors.Count > 0)
             {
                 foreach (var error in parsed.Errors)
@@ -81,7 +84,36 @@ namespace Dnp.ScriptRunner
             return RequestOutcome.Run(request with { Files = files });
         }
 
-        internal sealed record ParsedArgs(RunRequest? Request, IReadOnlyList<string> Errors, int ExitCode, bool Save, ParseResult? ShowHelp);
+        internal sealed record ParsedArgs(RunRequest? Request, IReadOnlyList<string> Errors, int ExitCode, bool Save, ParseResult? ShowHelp,
+            string? CopyExamplesTo = null);
+
+        /// <summary>The example scripts shipped next to the executable (release archives and the .NET tool).</summary>
+        internal static string ExamplesDirectory => Path.Combine(AppContext.BaseDirectory, "examples");
+
+        // Copies the bundled examples into a folder the user can browse and edit; the tool's own folder is not meant for that
+        private static int CopyExamples(string target)
+        {
+            if (!Directory.Exists(ExamplesDirectory))
+            {
+                AnsiConsole.MarkupLine($"[red]No examples found next to the executable ({Markup.Escape(ExamplesDirectory)}).[/]");
+                return ExitCodes.DirectoryNotFound;
+            }
+
+            var destination = Path.GetFullPath(target);
+            var copied = 0;
+            foreach (var file in Directory.EnumerateFiles(ExamplesDirectory, "*", SearchOption.AllDirectories))
+            {
+                var to = Path.Combine(destination, Path.GetRelativePath(ExamplesDirectory, file));
+                if (File.Exists(to)) continue; // never overwrite a file the user may have edited
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(file, to);
+                copied++;
+            }
+
+            AnsiConsole.MarkupLine($"[green]Copied {copied} example file(s) to {Markup.Escape(destination)}[/] (existing files were left unchanged).");
+            AnsiConsole.MarkupLine("[grey]Start with README.txt; the sqlite folder runs without a database server.[/]");
+            return ExitCodes.Success;
+        }
 
         // Pure parsing and validation: no console output and no file-system checks, so it can be unit tested
         internal static ParsedArgs Parse(string[] args, Func<string, string?> getEnvironmentVariable)
@@ -95,6 +127,13 @@ namespace Dnp.ScriptRunner
             // --help / --version
             if (result.Action != null)
                 return new ParsedArgs(null, Array.Empty<string>(), ExitCodes.Success, false, result);
+
+            if (result.GetValue(cli.CopyExamples) is { } examplesTarget)
+            {
+                if (string.IsNullOrWhiteSpace(examplesTarget))
+                    return Fail(ExitCodes.InvalidArguments, "--copy-examples needs a target folder.");
+                return new ParsedArgs(null, Array.Empty<string>(), ExitCodes.Success, false, null, examplesTarget);
+            }
 
             var positional = (result.GetValue(cli.Files) ?? Array.Empty<string>()).ToList();
             var providerText = result.GetValue(cli.Provider);
@@ -263,6 +302,11 @@ namespace Dnp.ScriptRunner
             {
                 Description = "Treat INSERT INTO Workflows statements with embedded files as upserts keyed on Name."
             };
+            public readonly Option<string?> CopyExamples = new("--copy-examples")
+            {
+                Description = "Copy the bundled example scripts into this folder and exit (existing files are kept).",
+                HelpName = "folder"
+            };
 
             public readonly RootCommand Root;
 
@@ -276,7 +320,7 @@ namespace Dnp.ScriptRunner
                 Root = new RootCommand("ScriptRunner: run SQL scripts against PostgreSQL, SQL Server, MySQL, Oracle, DB2 and SQLite. Run with no arguments for the interactive mode.")
                 {
                     Provider, Connection, Dir, Files, OnError, Vars, DryRun, TransactionPerFile, Journal, JournalTable,
-                    JournalMismatch, Separator, Timeout, LogDir, Output, Save, WorkflowUpsert
+                    JournalMismatch, Separator, Timeout, LogDir, Output, Save, WorkflowUpsert, CopyExamples
                 };
             }
         }

@@ -149,5 +149,25 @@ namespace Dnp.ScriptRunner.Tests
             Assert.IsTrue(CommandLineMode.WantsJsonOutput(new[] { "--output=json" }));
             Assert.IsFalse(CommandLineMode.WantsJsonOutput(new[] { "--output", "text" }));
         }
+
+        [TestMethod]
+        public void CopyExamples_NeedsNoConnectionOrProvider()
+        {
+            var parsed = Parse("--copy-examples", "my-examples");
+
+            Assert.AreEqual(0, parsed.Errors.Count, string.Join("; ", parsed.Errors));
+            Assert.AreEqual("my-examples", parsed.CopyExamplesTo);
+            Assert.IsNull(parsed.Request);
+            Assert.IsTrue(CommandLineMode.Applies(new[] { "--copy-examples", "my-examples" }));
+        }
+
+        [TestMethod]
+        public void CopyExamples_WithoutFolder_IsAnError()
+        {
+            var parsed = Parse("--copy-examples");
+
+            Assert.AreNotEqual(0, parsed.Errors.Count);
+            Assert.IsNull(parsed.CopyExamplesTo);
+        }
     }
 }

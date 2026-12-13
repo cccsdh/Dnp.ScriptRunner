@@ -5,12 +5,41 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <!-- Defaults to the OS doing the build; pass -r win-x64 or -r linux-x64 to target a specific platform. -->
-    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(PackTool)' != 'true'">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <PublishTrimmed>false</PublishTrimmed>
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
   </PropertyGroup>
+
+  <!-- .NET tool packages (dotnet pack ScriptRunner -c Release -p:PackTool=true): one package per platform plus a
+       top-level package that points at them, so `dotnet tool install` downloads only the user's platform. The tool is
+       framework-dependent (needs the .NET 10 runtime) and not trimmed, since the database drivers use reflection. -->
+  <PropertyGroup Condition="'$(PackTool)' == 'true'">
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>scriptrunner</ToolCommandName>
+    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
+    <ToolPackageRuntimeIdentifiers>win-x64;linux-x64</ToolPackageRuntimeIdentifiers>
+    <PublishSingleFile>false</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <IncludeAllContentForSelfExtract>false</IncludeAllContentForSelfExtract>
+
+    <PackageId>DoughnutsPublishing.ScriptRunner.Tool</PackageId>
+    <Authors>S. Doug Hunt</Authors>
+    <Company>Doughnuts Publishing</Company>
+    <Copyright>© 2026 Doughnuts Publishing</Copyright>
+    <Description>ScriptRunner as a .NET tool: run SQL scripts and migrations against PostgreSQL, SQL Server, MySQL, Oracle, DB2 and SQLite from an interactive console UI or the command line (CI/CD), with a checksummed migration journal and schema create script generation. Install with dotnet tool install -g DoughnutsPublishing.ScriptRunner.Tool and run scriptrunner.</Description>
+    <PackageTags>sql;sql-script-runner;database;migration;migrations;database-migrations;dotnet-tool;cli;postgresql;sqlserver;mysql;oracle;db2;sqlite;devops;ci-cd</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://cccsdh.github.io/Dnp.ScriptRunner/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/cccsdh/Dnp.ScriptRunner</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>https://github.com/cccsdh/Dnp.ScriptRunner/releases</PackageReleaseNotes>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PackTool)' == 'true'">
+    <None Include="tool-README.md" Pack="true" PackagePath="README.md" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Remove=".github\**" />
     <EmbeddedResource Remove=".github\**" />
@@ -34,6 +63,11 @@
   </ItemGroup>
   <ItemGroup>
     <Folder Include="images\" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Example scripts ship next to the executable (release archives and the .NET tool), outside the single-file
+         bundle. The copy-examples option copies them somewhere editable. -->
+    <None Include="examples\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
   <ItemGroup>
     <None Update="appsettings.json">

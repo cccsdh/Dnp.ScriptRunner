@@ -9,7 +9,7 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
 
     <!-- NuGet package metadata (dotnet pack ScriptRunner.Core -c Release) -->
-    <PackageId>Dnp.ScriptRunner.Core</PackageId>
+    <PackageId>DoughnutsPublishing.ScriptRunner</PackageId>
     <Version>1.0.0</Version>
     <Authors>S. Doug Hunt</Authors>
     <Company>Doughnuts Publishing</Company>
