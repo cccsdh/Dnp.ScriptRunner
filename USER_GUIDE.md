@@ -7,7 +7,13 @@ This guide walks through using ScriptRunner interactively, including the schema 
 
 ## 1. Starting the tool
 
-Run the built executable, or `dotnet run --project ./ScriptRunner/Dnp.ScriptRunner.csproj`, with no arguments to start the interactive flow.
+Start ScriptRunner with no arguments to begin the interactive flow:
+
+- **.NET tool**: install once with `dotnet tool install -g DoughnutsPublishing.ScriptRunner.Tool` (needs the .NET 10 runtime), then run `scriptrunner`. Update with `dotnet tool update -g DoughnutsPublishing.ScriptRunner.Tool`.
+- **Release download**: run `Dnp.ScriptRunner.exe` (Windows) or `./Dnp.ScriptRunner` (Linux) from the extracted archive.
+- **From source**: `dotnet run --project ./ScriptRunner/Dnp.ScriptRunner.csproj`.
+
+The command-line examples in this guide use `Dnp.ScriptRunner`; with the .NET tool, type `scriptrunner` instead. To get the example scripts, run `scriptrunner --copy-examples ./scriptrunner-examples` (release downloads also have them in the `examples` folder).
 
 ```
 ───────────────────── Dnp.ScriptRunner ©2026 Doughnuts Publishing ─────────────────────
