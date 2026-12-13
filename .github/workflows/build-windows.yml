@@ -11,6 +11,7 @@ permissions:
   contents: write
   actions: read
   packages: write
+  id-token: write   # OIDC token for nuget.org Trusted Publishing
 
 jobs:
   build:
@@ -92,22 +93,43 @@ jobs:
           --skip-duplicate
           --no-symbols
 
-      # Publish to nuget.org (package + .snupkg symbols). Needs a NUGET_API_KEY repository secret: an API key
-      # from nuget.org scoped to push Dnp.ScriptRunner.Core. Without the secret the step is skipped.
-      - name: Push library package to nuget.org
+      # Publish to nuget.org (package + .snupkg symbols) with Trusted Publishing: no long-lived API key. NuGet/login
+      # trades this run's GitHub OIDC token for a temporary API key (valid 1 hour, one use). Needs:
+      #   - a Trusted Publishing policy on nuget.org: owner cccsdh, repository Dnp.ScriptRunner,
+      #     workflow file build-windows.yml
+      #   - a NUGET_USER repository secret holding the nuget.org profile name (not the email address)
+      # Without NUGET_USER the publish is skipped.
+      - name: Check nuget.org publishing is configured
+        id: nuget-check
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_USER: ${{ secrets.NUGET_USER }}
         run: |
-          if [ -z "$NUGET_API_KEY" ]; then
-            echo "::notice::NUGET_API_KEY secret not set; skipping the nuget.org publish."
-            exit 0
+          if [ -z "$NUGET_USER" ]; then
+            echo "::notice::NUGET_USER secret not set; skipping the nuget.org publish."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
-          dotnet nuget push ./artifacts/nupkg/*.nupkg \
-            --source https://api.nuget.org/v3/index.json \
-            --api-key "$NUGET_API_KEY" \
-            --skip-duplicate
+
+      - name: Log in to nuget.org (Trusted Publishing)
+        id: nuget-login
+        if: steps.nuget-check.outputs.enabled == 'true'
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push library package to nuget.org
+        if: steps.nuget-check.outputs.enabled == 'true'
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: >
+          dotnet nuget push ./artifacts/nupkg/*.nupkg
+          --source https://api.nuget.org/v3/index.json
+          --api-key "$NUGET_API_KEY"
+          --skip-duplicate
 
       - name: Create or update GitHub release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
