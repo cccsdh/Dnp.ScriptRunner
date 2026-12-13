@@ -44,50 +44,55 @@ namespace Dnp.ScriptRunner
         public static async Task<ScriptRunResult> RunAsync(ScriptRunOptions options, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(options);
+            ValidateOptions(options);
 
             var files = ResolveFiles(options);
             var run = new RunContext(options, cancellationToken);
             var stopwatch = Stopwatch.StartNew();
 
-            using (var executor = CreateExecutor(options.Provider))
+            using (run.Executor = await OpenExecutorAsync(options, run, needed: !options.DryRun || options.JournalTable != null))
             {
-                executor.Open(options.ConnectionString);
-                await run.ReportAsync(ScriptRunEventKind.ConnectionOpened, "Connection opened.");
+                if (options.JournalTable != null)
+                {
+                    run.Journal = new ScriptJournal(run.Executor!, options.Provider, options.JournalTable,
+                        options.ScriptDirectory ?? Environment.CurrentDirectory, options.CommandTimeout);
+                    await run.Journal.InitializeAsync(createIfMissing: !options.DryRun, cancellationToken);
+                }
 
                 var visited = new HashSet<string>(ScriptHelpers.PathComparer);
                 foreach (var file in files)
                 {
                     if (run.Result.Stopped) break;
-                    await ProcessPathAsync(file, executor, visited, run);
+                    await ProcessPathAsync(file, visited, run);
                 }
             }
 
             run.Result.Elapsed = stopwatch.Elapsed;
-            await run.ReportAsync(ScriptRunEventKind.RunCompleted, run.Result.Stopped ? "Run stopped." : "All selected scripts processed.");
+            await run.ReportAsync(ScriptRunEventKind.RunCompleted, CompletionMessage(run, "All selected scripts processed."));
             return run.Result;
         }
 
         /// <summary>
-        /// Opens a connection and runs a block of SQL text (statements separated by lines containing only <c>GO</c>).
-        /// Embedded file tags are resolved against <see cref="ScriptRunOptions.ScriptDirectory"/>, or the current directory.
+        /// Opens a connection and runs a block of SQL text (statements separated by lines containing only <c>GO</c>, or as
+        /// set by <see cref="ScriptRunOptions.StatementSeparator"/>). Embedded file tags are resolved against
+        /// <see cref="ScriptRunOptions.ScriptDirectory"/>, or the current directory. The journal does not apply to inline SQL.
         /// </summary>
         public static async Task<ScriptRunResult> RunSqlAsync(ScriptRunOptions options, string sql, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(options);
             ArgumentNullException.ThrowIfNull(sql);
+            ValidateOptions(options);
 
             var run = new RunContext(options, cancellationToken);
             var stopwatch = Stopwatch.StartNew();
 
-            using (var executor = CreateExecutor(options.Provider))
+            using (run.Executor = await OpenExecutorAsync(options, run, needed: !options.DryRun))
             {
-                executor.Open(options.ConnectionString);
-                await run.ReportAsync(ScriptRunEventKind.ConnectionOpened, "Connection opened.");
-                await ExecuteStatementsAsync(sql, string.Empty, options.ScriptDirectory ?? Environment.CurrentDirectory, executor, run);
+                await ExecuteFileAsync(sql, string.Empty, options.ScriptDirectory ?? Environment.CurrentDirectory, run, journalEntry: null);
             }
 
             run.Result.Elapsed = stopwatch.Elapsed;
-            await run.ReportAsync(ScriptRunEventKind.RunCompleted, run.Result.Stopped ? "Run stopped." : "SQL processed.");
+            await run.ReportAsync(ScriptRunEventKind.RunCompleted, CompletionMessage(run, "SQL processed."));
             return run.Result;
         }
 
@@ -109,7 +114,7 @@ namespace Dnp.ScriptRunner
             return script.ToString();
         }
 
-        internal static IDbExecutor CreateExecutor(DatabaseProvider provider) => provider switch
+        internal static DbExecutorBase CreateExecutor(DatabaseProvider provider) => provider switch
         {
             DatabaseProvider.PostgreSQL => new PostgresExecutor(),
             DatabaseProvider.SqlServer => new SqlServerExecutor(),
@@ -123,7 +128,45 @@ namespace Dnp.ScriptRunner
         // Kept separate so the IBM.Data.Db2 assembly is only loaded when DB2 is actually used; hosts that never use
         // DB2 don't need to reference the IBM driver package.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static IDbExecutor CreateDb2Executor() => new Db2Executor();
+        private static DbExecutorBase CreateDb2Executor() => new Db2Executor();
+
+        private static void ValidateOptions(ScriptRunOptions options)
+        {
+            if (options.CommandTimeout < 0)
+                throw new ArgumentOutOfRangeException(nameof(options), options.CommandTimeout, "CommandTimeout cannot be negative.");
+            if (options.JournalTable != null)
+                ScriptJournal.ValidateTableName(options.JournalTable);
+        }
+
+        // Opens the connection when the run needs one (a dry run without a journal does not)
+        private static async Task<DbExecutorBase?> OpenExecutorAsync(ScriptRunOptions options, RunContext run, bool needed)
+        {
+            if (!needed) return null;
+
+            var executor = CreateExecutor(options.Provider);
+            try
+            {
+                await executor.OpenAsync(options.ConnectionString, run.CancellationToken);
+            }
+            catch
+            {
+                executor.Dispose();
+                throw;
+            }
+            await run.ReportAsync(ScriptRunEventKind.ConnectionOpened, "Connection opened.");
+
+            if (options.TransactionPerFile && !options.DryRun && !executor.SupportsTransactionalDdl)
+                await run.ReportAsync(ScriptRunEventKind.Warning,
+                    $"{options.Provider} commits DDL implicitly: CREATE/ALTER/DROP statements cannot be rolled back by the per-file transaction.");
+
+            return executor;
+        }
+
+        private static string CompletionMessage(RunContext run, string completed)
+        {
+            if (run.Result.Stopped) return "Run stopped.";
+            return run.Options.DryRun ? $"Dry run complete: {run.Result.StatementsPlanned} statement(s) planned, nothing executed." : completed;
+        }
 
         private static List<string> ResolveFiles(ScriptRunOptions options)
         {
@@ -138,7 +181,7 @@ namespace Dnp.ScriptRunner
             return GetScriptFiles(options.ScriptDirectory).Select(Path.GetFullPath).ToList();
         }
 
-        private static async Task ProcessPathAsync(string filePath, IDbExecutor executor, HashSet<string> visited, RunContext run)
+        private static async Task ProcessPathAsync(string filePath, HashSet<string> visited, RunContext run)
         {
             run.CancellationToken.ThrowIfCancellationRequested();
 
@@ -153,11 +196,7 @@ namespace Dnp.ScriptRunner
             var ext = Path.GetExtension(filePath) ?? string.Empty;
             if (ext.Equals(".sql", StringComparison.OrdinalIgnoreCase))
             {
-                await run.ReportAsync(ScriptRunEventKind.SqlFileStarted, $"Executing SQL file: {Path.GetFileName(filePath)}", filePath);
-                run.Result.ExecutedFilesList.Add(filePath);
-
-                var content = await File.ReadAllTextAsync(filePath, run.CancellationToken);
-                await ExecuteStatementsAsync(content, filePath, Path.GetDirectoryName(filePath) ?? string.Empty, executor, run);
+                await ProcessSqlFileAsync(filePath, run);
                 return;
             }
 
@@ -178,7 +217,7 @@ namespace Dnp.ScriptRunner
                         var referenced = line.Substring(2).Trim();
                         var referencedFull = ScriptHelpers.ResolvePath(referenced, Path.GetDirectoryName(filePath));
                         await run.ReportAsync(ScriptRunEventKind.NestedListReference, $"Nested list reference: {referencedFull}", referencedFull);
-                        await ProcessPathAsync(referencedFull, executor, visited, run);
+                        await ProcessPathAsync(referencedFull, visited, run);
                     }
                     else
                     {
@@ -186,7 +225,7 @@ namespace Dnp.ScriptRunner
                         var candidateExt = Path.GetExtension(candidate) ?? string.Empty;
                         if (candidateExt.Equals(".sql", StringComparison.OrdinalIgnoreCase) || candidateExt.Equals(".txt", StringComparison.OrdinalIgnoreCase) || File.Exists(candidate))
                         {
-                            await ProcessPathAsync(candidate, executor, visited, run);
+                            await ProcessPathAsync(candidate, visited, run);
                         }
                         else
                         {
@@ -200,89 +239,226 @@ namespace Dnp.ScriptRunner
             await run.ReportAsync(ScriptRunEventKind.Warning, $"Unsupported file type: {filePath}", filePath);
         }
 
-        private static async Task ExecuteStatementsAsync(string content, string filePath, string baseDir, IDbExecutor executor, RunContext run)
+        private static async Task ProcessSqlFileAsync(string filePath, RunContext run)
         {
-            var statements = SqlHelpers.SplitStatements(content).ToList();
-            var markers = run.Options.EmbeddedFileMarkers ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var fileName = Path.GetFileName(filePath);
+            var content = await File.ReadAllTextAsync(filePath, run.CancellationToken);
+
+            (string Key, string Checksum)? journalEntry = null;
+            if (run.Journal != null)
+            {
+                var key = run.Journal.KeyFor(filePath);
+                var checksum = ScriptJournal.Checksum(content);
+
+                if (run.Journal.TryGetApplied(key, out var appliedChecksum))
+                {
+                    run.Result.SkippedFilesList.Add(filePath);
+                    if (string.Equals(appliedChecksum, checksum, StringComparison.OrdinalIgnoreCase))
+                    {
+                        await run.ReportAsync(ScriptRunEventKind.FileSkipped, $"Skipping {fileName}: already applied.", filePath);
+                        return;
+                    }
+
+                    var message = $"{key} has changed since it was applied (checksum mismatch).";
+                    if (run.Options.JournalMismatch == JournalMismatchAction.Warn)
+                    {
+                        await run.ReportAsync(ScriptRunEventKind.Warning, $"{message} Skipped.", filePath);
+                        return;
+                    }
+
+                    // A changed migration means the database and the scripts disagree: stop rather than guess
+                    var failure = new ScriptStatementResult(filePath, 0, 0, string.Empty, message);
+                    run.Result.FailuresList.Add(failure);
+                    run.Result.Stopped = true;
+                    await run.ReportAsync(ScriptRunEventKind.StatementFailed, $"ERROR {message}", filePath, failure);
+                    return;
+                }
+
+                journalEntry = (key, checksum);
+            }
+
+            await run.ReportAsync(ScriptRunEventKind.SqlFileStarted, $"Executing SQL file: {fileName}", filePath);
+            run.Result.ExecutedFilesList.Add(filePath);
+            await ExecuteFileAsync(content, filePath, Path.GetDirectoryName(filePath) ?? string.Empty, run, journalEntry);
+        }
+
+        // Runs one file's statements, inside a transaction when TransactionPerFile is set, and journals the file when
+        // every statement succeeded.
+        private static async Task ExecuteFileAsync(string content, string filePath, string baseDir, RunContext run, (string Key, string Checksum)? journalEntry)
+        {
+            var executor = run.Executor;
+            var useTransaction = run.Options.TransactionPerFile && !run.Options.DryRun && executor != null;
+            var failuresBefore = run.Result.FailuresList.Count;
+            var label = string.IsNullOrEmpty(filePath) ? "inline SQL" : Path.GetFileName(filePath);
+
+            if (useTransaction) await executor!.BeginTransactionAsync(run.CancellationToken);
+            try
+            {
+                await ExecuteStatementsAsync(content, filePath, baseDir, run);
+
+                if (journalEntry is { } entry && !run.Options.DryRun && run.Result.FailuresList.Count == failuresBefore)
+                {
+                    try
+                    {
+                        await run.Journal!.RecordAsync(entry.Key, entry.Checksum, run.CancellationToken);
+                    }
+                    catch (Exception ex) when (!run.CancellationToken.IsCancellationRequested)
+                    {
+                        var failure = ScriptStatementResult.Failed(filePath, 0, 0, string.Empty, new InvalidOperationException($"Could not record {entry.Key} in the journal: {ex.Message}", ex));
+                        await HandleFailureAsync(failure, "Journal", run);
+                    }
+                }
+
+                if (useTransaction)
+                {
+                    if (run.Result.FailuresList.Count > failuresBefore)
+                    {
+                        await executor!.RollbackAsync();
+                        await ReportRollbackAsync(filePath, label, run);
+                    }
+                    else
+                    {
+                        await executor!.CommitAsync(run.CancellationToken);
+                        await run.ReportAsync(ScriptRunEventKind.TransactionCommitted, $"Committed {label}.", filePath);
+                    }
+                }
+            }
+            catch when (useTransaction && executor!.InTransaction)
+            {
+                // Cancellation or a connection failure: undo the partial file, then let the exception propagate
+                try
+                {
+                    await executor.RollbackAsync();
+                    await ReportRollbackAsync(filePath, label, run);
+                }
+                catch (Exception rollbackError)
+                {
+                    await run.ReportAsync(ScriptRunEventKind.Warning, $"Rollback of {label} failed: {rollbackError.Message}", filePath);
+                }
+                throw;
+            }
+        }
+
+        private static async Task ReportRollbackAsync(string filePath, string label, RunContext run)
+        {
+            if (!string.IsNullOrEmpty(filePath)) run.Result.RolledBackFilesList.Add(filePath);
+            await run.ReportAsync(ScriptRunEventKind.TransactionRolledBack, $"Rolled back {label}.", filePath);
+        }
+
+        private static async Task ExecuteStatementsAsync(string content, string filePath, string baseDir, RunContext run)
+        {
+            var options = run.Options;
+            var statements = SqlHelpers.SplitStatements(content, options.StatementSeparator).ToList();
+            var markers = options.EmbeddedFileMarkers ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             for (var i = 0; i < statements.Count; i++)
             {
                 run.CancellationToken.ThrowIfCancellationRequested();
                 var sql = statements[i];
+                var label = $"Statement {i + 1}/{statements.Count}";
 
-                string label;
-                string res;
-
-                // Replace any embedded file tags in the statement. A missing or invalid file fails the statement
-                // (through the normal error handling) rather than silently inserting an empty value.
+                // Substitute $(variables), then embedded file tags. A missing variable or a missing/invalid embedded
+                // file fails the statement (through the normal error policy) rather than sending broken SQL.
+                bool isWorkflowUpsert;
                 try
                 {
-                    sql = ScriptHelpers.ReplaceEmbeddedTags(sql, baseDir, markers, run.Options.EnableEmbeddedTypeDetection);
+                    if (options.Variables != null)
+                        sql = ScriptHelpers.ReplaceVariables(sql, options.Variables);
+
+                    // Decided before the tags are replaced: afterwards the statement no longer contains them
+                    isWorkflowUpsert = options.EnableWorkflowUpsert
+                        && sql.IndexOf("INSERT INTO Workflows", StringComparison.OrdinalIgnoreCase) >= 0
+                        && ScriptHelpers.TryExtractEmbeddedFileTag(sql, markers, out _, out _, out _, out _);
+
+                    sql = ScriptHelpers.ReplaceEmbeddedTags(sql, baseDir, markers, options.EnableEmbeddedTypeDetection);
                 }
-                catch (EmbeddedFileException ex)
+                catch (Exception ex) when (ex is EmbeddedFileException or ScriptVariableException)
                 {
-                    label = $"Statement {i + 1}/{statements.Count}";
-                    if (await HandleFailureAsync(new ScriptStatementResult(filePath, i + 1, statements.Count, sql, ex.Message), label, run))
+                    if (await HandleFailureAsync(ScriptStatementResult.Failed(filePath, i + 1, statements.Count, sql, ex), label, run))
                         return;
                     continue;
                 }
 
-                // Special handling: INSERT INTO Workflows with embedded file markers
-                if (sql.IndexOf("INSERT INTO Workflows", StringComparison.OrdinalIgnoreCase) >= 0
-                    && ScriptHelpers.TryExtractEmbeddedFileTag(sql, markers, out _, out _, out _, out _))
+                if (options.DryRun)
                 {
-                    // After replacement, the JSON content is already inlined and normalized, so parse and upsert as before
-                    var parsed = ScriptHelpers.ParseWorkflowInsert(sql);
-                    if (parsed == null)
-                    {
-                        await run.ReportAsync(ScriptRunEventKind.Warning, $"Unable to parse INSERT statement for workflow values in file {fileName}", filePath);
-                        continue;
-                    }
-
-                    // Best-effort: the JSON definition spans the first '{' to the last '}'
-                    var jsonStart = sql.IndexOf('{');
-                    var jsonEnd = sql.LastIndexOf('}');
-                    var jsonContent = jsonStart >= 0 && jsonEnd > jsonStart ? sql.Substring(jsonStart, jsonEnd - jsonStart + 1) : string.Empty;
-                    if (string.IsNullOrWhiteSpace(jsonContent))
-                    {
-                        await run.ReportAsync(ScriptRunEventKind.Warning, $"Unable to extract JSON content for workflow '{parsed.Name}' in file {fileName}", filePath);
-                        continue;
-                    }
-
-                    // validate and normalize json
-                    try
-                    {
-                        using var doc = JsonDocument.Parse(jsonContent);
-                        jsonContent = JsonSerializer.Serialize(doc.RootElement);
-                    }
-                    catch (Exception ex)
-                    {
-                        await run.ReportAsync(ScriptRunEventKind.Warning, $"Failed to parse JSON content for workflow '{parsed.Name}': {ex.Message}", filePath);
-                        continue;
-                    }
-
-                    label = $"Upsert workflow '{parsed.Name}'";
-                    res = executor.ExecuteUpsertWorkflow(parsed.Name, jsonContent, parsed.IsProduction, parsed.IsActive, parsed.IsValid,
-                        parsed.CreatedAt ?? DateTime.UtcNow, parsed.UpdatedAt ?? DateTime.UtcNow, parsed.Version);
-                }
-                else
-                {
-                    label = $"Statement {i + 1}/{statements.Count}";
-                    res = executor.ExecuteNonQuery(sql);
-                }
-
-                var result = new ScriptStatementResult(filePath, i + 1, statements.Count, sql, res == "Success" ? null : res);
-                if (result.Succeeded)
-                {
-                    run.Result.StatementsSucceeded++;
-                    await run.ReportAsync(ScriptRunEventKind.StatementSucceeded, $"OK {label}", filePath, result);
+                    run.Result.StatementsPlanned++;
+                    await run.ReportAsync(ScriptRunEventKind.StatementPlanned, $"PLAN {label}", filePath,
+                        new ScriptStatementResult(filePath, i + 1, statements.Count, sql, null));
                     continue;
                 }
 
+                ExecResult res;
+                if (isWorkflowUpsert)
+                {
+                    if (!TryBuildWorkflowRecord(sql, out var record, out var parseError))
+                    {
+                        var failure = ScriptStatementResult.Failed(filePath, i + 1, statements.Count, sql, new FormatException(parseError));
+                        if (await HandleFailureAsync(failure, label, run)) return;
+                        continue;
+                    }
+
+                    label = $"Upsert workflow '{record.Name}'";
+                    res = await run.Executor!.ExecuteUpsertWorkflowAsync(record, options.CommandTimeout, run.CancellationToken);
+                }
+                else
+                {
+                    res = await run.Executor!.ExecuteNonQueryAsync(sql, options.CommandTimeout, run.CancellationToken);
+                }
+
+                if (res.Succeeded)
+                {
+                    run.Result.StatementsSucceeded++;
+                    await run.ReportAsync(ScriptRunEventKind.StatementSucceeded, $"OK {label}", filePath,
+                        new ScriptStatementResult(filePath, i + 1, statements.Count, sql, null));
+                    continue;
+                }
+
+                var result = ScriptStatementResult.Failed(filePath, i + 1, statements.Count, sql, res.Error!, res.ErrorCode);
                 if (await HandleFailureAsync(result, label, run))
                     return;
             }
+        }
+
+        // Parses an INSERT INTO Workflows statement whose embedded JSON has already been inlined
+        private static bool TryBuildWorkflowRecord(string sql, out WorkflowRecord record, out string error)
+        {
+            record = null!;
+            var parsed = ScriptHelpers.ParseWorkflowInsert(sql);
+            if (parsed == null)
+            {
+                error = "Unable to parse INSERT INTO Workflows statement values.";
+                return false;
+            }
+
+            // Best-effort: the JSON definition spans the first '{' to the last '}'
+            var jsonStart = sql.IndexOf('{');
+            var jsonEnd = sql.LastIndexOf('}');
+            if (jsonStart < 0 || jsonEnd <= jsonStart)
+            {
+                error = $"Unable to extract JSON content for workflow '{parsed.Name}'.";
+                return false;
+            }
+
+            string json;
+            try
+            {
+                // The literal was SQL-escaped when the tag was inlined; undo that before parsing
+                using var doc = JsonDocument.Parse(sql.Substring(jsonStart, jsonEnd - jsonStart + 1).Replace("''", "'"));
+                json = JsonSerializer.Serialize(doc.RootElement);
+            }
+            catch (JsonException ex)
+            {
+                error = $"Failed to parse JSON content for workflow '{parsed.Name}': {ex.Message}";
+                return false;
+            }
+
+            // Unspecified kind: some drivers (Npgsql) reject UTC values for a plain timestamp column
+            static DateTime Normalize(DateTime? value) => DateTime.SpecifyKind(value ?? DateTime.UtcNow, DateTimeKind.Unspecified);
+
+            record = new WorkflowRecord(parsed.Name, json, parsed.IsProduction, parsed.IsActive, parsed.IsValid,
+                Normalize(parsed.CreatedAt), Normalize(parsed.UpdatedAt), parsed.Version);
+            error = string.Empty;
+            return true;
         }
 
         // Records a failed statement and asks the error policy what to do. Returns true when the current file should
@@ -290,7 +466,8 @@ namespace Dnp.ScriptRunner
         private static async Task<bool> HandleFailureAsync(ScriptStatementResult result, string label, RunContext run)
         {
             run.Result.FailuresList.Add(result);
-            await run.ReportAsync(ScriptRunEventKind.StatementFailed, $"ERROR {label}: {result.Error}", result.FilePath, result);
+            var code = result.ErrorCode != null ? $" [{result.ErrorCode}]" : string.Empty;
+            await run.ReportAsync(ScriptRunEventKind.StatementFailed, $"ERROR {label}{code}: {result.Error}", result.FilePath, result);
 
             var action = run.Options.OnError?.Invoke(result) ?? run.Options.ErrorAction;
             if (action == ScriptErrorAction.Stop)
@@ -313,6 +490,9 @@ namespace Dnp.ScriptRunner
             public ScriptRunOptions Options { get; }
             public CancellationToken CancellationToken { get; }
             public ScriptRunResult Result { get; } = new();
+            /// <summary>Null only for a dry run without a journal, which never touches the database.</summary>
+            public DbExecutorBase? Executor { get; set; }
+            public ScriptJournal? Journal { get; set; }
 
             public async Task ReportAsync(ScriptRunEventKind kind, string message, string? filePath = null, ScriptStatementResult? statement = null)
             {

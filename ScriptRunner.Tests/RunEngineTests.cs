@@ -11,53 +11,8 @@ namespace Dnp.ScriptRunner.Tests
 {
     // End-to-end tests of SqlScriptRunner against a throwaway SQLite database file. No server required.
     [TestClass]
-    public class RunEngineTests
+    public class RunEngineTests : SqliteTestBase
     {
-        private string _dir = string.Empty;
-        private string _connectionString = string.Empty;
-
-        [TestInitialize]
-        public void Setup()
-        {
-            _dir = Path.Combine(Path.GetTempPath(), "sr-tests-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(_dir);
-            // Pooling off so the database file is released and can be deleted after each test
-            _connectionString = $"Data Source={Path.Combine(_dir, "test.db")};Pooling=False";
-        }
-
-        [TestCleanup]
-        public void Cleanup()
-        {
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
-        }
-
-        private string Write(string relativePath, string content)
-        {
-            var full = Path.Combine(_dir, relativePath);
-            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-            File.WriteAllText(full, content);
-            return full;
-        }
-
-        private ScriptRunOptions Options(params string[] files) => new(DatabaseProvider.Sqlite, _connectionString)
-        {
-            ScriptDirectory = _dir,
-            Files = files.ToList()
-        };
-
-        private List<string> Query(string sql)
-        {
-            using var conn = new SqliteConnection(_connectionString);
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = sql;
-            using var reader = cmd.ExecuteReader();
-            var rows = new List<string>();
-            while (reader.Read()) rows.Add(Convert.ToString(reader.GetValue(0))!);
-            return rows;
-        }
-
         [TestMethod]
         public async Task FolderRun_ExecutesSqlFilesInNameOrder()
         {
@@ -234,7 +189,7 @@ namespace Dnp.ScriptRunner.Tests
         [TestMethod]
         public async Task NoDirectoryAndNoFiles_Throws()
         {
-            var options = new ScriptRunOptions(DatabaseProvider.Sqlite, _connectionString);
+            var options = new ScriptRunOptions(DatabaseProvider.Sqlite, ConnectionString);
             await Assert.ThrowsAsync<ArgumentException>(() => SqlScriptRunner.RunAsync(options));
         }
     }

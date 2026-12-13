@@ -222,6 +222,38 @@ namespace Dnp.ScriptRunner
         private static string StripTrailingComma(string s) => s.Trim().TrimEnd(',');
         private static string StripQuotes(string s) => s.Trim().Trim('\'', '"');
 
+        private static readonly Regex VariableToken = new(@"\$\(([A-Za-z_][A-Za-z0-9_]*)\)", RegexOptions.Compiled);
+
+        /// <summary>
+        /// Replaces <c>$(Name)</c> tokens (sqlcmd style) with values from <paramref name="variables"/> (names are
+        /// case-insensitive), falling back to the environment variable of the same name when
+        /// <paramref name="useEnvironment"/> is true. Values are inserted verbatim. Throws
+        /// <see cref="ScriptVariableException"/> listing every name that has no value.
+        /// </summary>
+        public static string ReplaceVariables(string sql, IDictionary<string, string>? variables, bool useEnvironment = true)
+        {
+            if (sql.IndexOf("$(", StringComparison.Ordinal) < 0) return sql;
+
+            var lookup = variables == null
+                ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, string>(variables, StringComparer.OrdinalIgnoreCase);
+            var missing = new List<string>();
+
+            var result = VariableToken.Replace(sql, m =>
+            {
+                var name = m.Groups[1].Value;
+                if (lookup.TryGetValue(name, out var value)) return value;
+                var env = useEnvironment ? Environment.GetEnvironmentVariable(name) : null;
+                if (env != null) return env;
+                if (!missing.Contains(name, StringComparer.OrdinalIgnoreCase)) missing.Add(name);
+                return m.Value;
+            });
+
+            if (missing.Count > 0)
+                throw new ScriptVariableException(missing);
+            return result;
+        }
+
         // Replace all embedded tags found in sql with sanitized, SQL-escaped single-quoted literals.
         public static string ReplaceEmbeddedTags(string sql, string baseDirectory, Dictionary<string, string>? markers = null, bool enableDetection = true)
         {
@@ -326,5 +358,17 @@ namespace Dnp.ScriptRunner
 
         /// <summary>Full path of the embedded file that could not be read or parsed.</summary>
         public string FilePath { get; }
+    }
+
+    /// <summary>Thrown when a script uses <c>$(Name)</c> variables that have no value.</summary>
+    public sealed class ScriptVariableException : Exception
+    {
+        public ScriptVariableException(IReadOnlyList<string> missingNames)
+            : base($"No value for script variable(s): {string.Join(", ", missingNames)}. Pass them as variables or set environment variables of the same name.")
+        {
+            MissingNames = missingNames;
+        }
+
+        public IReadOnlyList<string> MissingNames { get; }
     }
 }

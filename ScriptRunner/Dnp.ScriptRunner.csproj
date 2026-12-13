@@ -12,6 +12,9 @@
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Dnp.ScriptRunner.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Remove=".github\**" />
     <EmbeddedResource Remove=".github\**" />
     <None Remove=".github\**" />
