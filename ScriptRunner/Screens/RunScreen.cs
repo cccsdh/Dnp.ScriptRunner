@@ -8,7 +8,7 @@
 
 using System.Diagnostics;
 using System.Text;
-using System.Text.Json;
+
 using Spectre.Console;
 
 namespace Dnp.ScriptRunner.Screens
@@ -22,13 +22,18 @@ namespace Dnp.ScriptRunner.Screens
 
             // Ctrl+C cancels the run cleanly instead of killing the process mid-statement
             using var cts = new CancellationTokenSource();
-            Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+            ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; cts.Cancel(); };
+            Console.CancelKeyPress += onCancel;
 
+            StreamWriter? fileWriter = null;
+            string? outputFile = null;
             try
             {
                 // Create single output log file for the run
-                var outputFile = Path.Combine(request.ScriptDir, $"script-run-results-{DateTime.Now:yyyyMMdd_HHmmss}.log");
-                using var fileWriter = new StreamWriter(outputFile, false, Encoding.UTF8) { AutoFlush = true };
+                var logDir = request.LogDir ?? settings.LogDirectory ?? request.ScriptDir;
+                Directory.CreateDirectory(logDir);
+                outputFile = Path.Combine(logDir, $"script-run-results-{DateTime.Now:yyyyMMdd_HHmmss}.log");
+                fileWriter = new StreamWriter(outputFile, false, Encoding.UTF8) { AutoFlush = true };
 
                 for (var i = 0; i < files.Count; i++)
                 {
@@ -65,8 +70,6 @@ namespace Dnp.ScriptRunner.Screens
                     ? $"[green]All selected scripts processed.[/] {summary}"
                     : $"[red]{(result.Stopped ? "Run stopped after an error." : "Run completed with errors.")}[/] {summary}");
 
-                var json = JsonSerializer.Serialize(files);
-                File.WriteAllText("output.json", json);
                 AnsiConsole.MarkupLine($"[green]Run log written to[/] {Markup.Escape(outputFile)}");
 
                 if (request.Interactive && AnsiConsole.Confirm("Do you want to open the run results now?"))
@@ -79,34 +82,35 @@ namespace Dnp.ScriptRunner.Screens
             catch (OperationCanceledException)
             {
                 AnsiConsole.MarkupLine("[yellow]Execution cancelled.[/]");
-
-                var cancellationInfo = new
-                {
-                    Timestamp = DateTime.UtcNow,
-                    Status = "Cancelled",
-                    SelectedFiles = files.Count
-                };
-
-                File.WriteAllText("cancellation_info.json", JsonSerializer.Serialize(cancellationInfo));
-                AnsiConsole.MarkupLine("[green]Cancellation information written to cancellation_info.json[/]");
+                await TryLogAsync(fileWriter, "Execution cancelled.");
+                WriteLogLocation(outputFile);
                 return ExitCodes.ScriptErrors;
             }
             catch (Exception ex)
             {
                 AnsiConsole.MarkupLine($"[red]Fatal error:[/] {Markup.Escape(ex.Message)}");
-
-                var errorInfo = new
-                {
-                    Timestamp = DateTime.UtcNow,
-                    Status = "Error",
-                    Message = ex.Message,
-                    StackTrace = ex.StackTrace
-                };
-
-                File.WriteAllText("error_info.json", JsonSerializer.Serialize(errorInfo));
-                AnsiConsole.MarkupLine("[green]Error information written to error_info.json[/]");
+                await TryLogAsync(fileWriter, $"Fatal error: {ex}");
+                WriteLogLocation(outputFile);
                 return ExitCodes.Fatal;
             }
+            finally
+            {
+                Console.CancelKeyPress -= onCancel;
+                fileWriter?.Dispose();
+            }
+        }
+
+        private static async Task TryLogAsync(StreamWriter? writer, string message)
+        {
+            if (writer == null) return;
+            try { await writer.WriteLineAsync($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}"); }
+            catch (ObjectDisposedException) { }
+        }
+
+        private static void WriteLogLocation(string? outputFile)
+        {
+            if (outputFile != null && File.Exists(outputFile))
+                AnsiConsole.MarkupLine($"[grey]Run log:[/] {Markup.Escape(outputFile)}");
         }
 
         private static void OpenFile(string path)

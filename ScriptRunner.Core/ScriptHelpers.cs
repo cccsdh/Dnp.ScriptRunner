@@ -236,10 +236,10 @@ namespace Dnp.ScriptRunner
                 {
                     fileContent = File.ReadAllText(filePath);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // if file not found, replace with empty string literal to avoid SQL error
-                    fileContent = string.Empty;
+                    // Never substitute an empty literal: that would silently write blank data
+                    throw new EmbeddedFileException(filePath, $"Embedded file could not be read: {filePath} ({ex.Message})", ex);
                 }
 
                 // if marker type is txt and detection enabled, try to detect JSON or XML
@@ -276,9 +276,9 @@ namespace Dnp.ScriptRunner
                 {
                     sanitized = SanitizeEmbeddedContent(fileContent, fileType);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    sanitized = string.Empty;
+                    throw new EmbeddedFileException(filePath, $"Embedded file is not valid {fileType}: {filePath} ({ex.Message})", ex);
                 }
 
                 // escape single quotes for SQL literal
@@ -314,5 +314,17 @@ namespace Dnp.ScriptRunner
             public DateTime? UpdatedAt { get; set; }
             public int Version { get; set; } = 1;
         }
+    }
+
+    /// <summary>Thrown when an embedded file tag points at a file that cannot be read or is not valid JSON/XML.</summary>
+    public sealed class EmbeddedFileException : Exception
+    {
+        public EmbeddedFileException(string filePath, string message, Exception? inner = null) : base(message, inner)
+        {
+            FilePath = filePath;
+        }
+
+        /// <summary>Full path of the embedded file that could not be read or parsed.</summary>
+        public string FilePath { get; }
     }
 }

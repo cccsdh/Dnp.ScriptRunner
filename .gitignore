@@ -54,3 +54,6 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+# ScriptRunner run logs and per-user publish profiles
+script-run-results-*.log
+*.pubxml.user

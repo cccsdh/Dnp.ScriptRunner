@@ -26,7 +26,6 @@ namespace Dnp.ScriptRunner
                 AnsiConsole.MarkupLine($"[red]Invalid database type '{Markup.Escape(args[0])}'. Allowed: {string.Join(", ", Enum.GetNames<DatabaseProvider>())}[/]");
                 return RequestOutcome.Exit(ExitCodes.InvalidProvider);
             }
-            var dbType = provider.ToString();
 
             if (!Directory.Exists(scriptDir))
             {
@@ -34,19 +33,7 @@ namespace Dnp.ScriptRunner
                 return RequestOutcome.Exit(ExitCodes.DirectoryNotFound);
             }
 
-            // persist provided connection/dir if not already present
-            if (!settings.GetConnections(dbType).Contains(connectionString))
-            {
-                settings.AddConnection(dbType, connectionString);
-                settings.Save();
-            }
-
-            if (!settings.GetDirectories(dbType).Contains(scriptDir))
-            {
-                settings.AddDirectory(dbType, scriptDir);
-                settings.Save();
-            }
-
+            // Command-line runs never persist the connection string: in CI it usually carries a password.
             // Optional trailing arguments name specific files to run; otherwise run every script in the folder
             var selected = args.Length > 3
                 ? args.Skip(3).ToList()

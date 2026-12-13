@@ -211,19 +211,22 @@ namespace Dnp.ScriptRunner
                 run.CancellationToken.ThrowIfCancellationRequested();
                 var sql = statements[i];
 
-                // Replace any embedded file tags in the statement (applies to countries inserts as well)
+                string label;
+                string res;
+
+                // Replace any embedded file tags in the statement. A missing or invalid file fails the statement
+                // (through the normal error handling) rather than silently inserting an empty value.
                 try
                 {
                     sql = ScriptHelpers.ReplaceEmbeddedTags(sql, baseDir, markers, run.Options.EnableEmbeddedTypeDetection);
                 }
-                catch (Exception ex)
+                catch (EmbeddedFileException ex)
                 {
-                    await run.ReportAsync(ScriptRunEventKind.Warning, $"Failed to replace embedded tags: {ex.Message}", filePath);
+                    label = $"Statement {i + 1}/{statements.Count}";
+                    if (await HandleFailureAsync(new ScriptStatementResult(filePath, i + 1, statements.Count, sql, ex.Message), label, run))
+                        return;
                     continue;
                 }
-
-                string label;
-                string res;
 
                 // Special handling: INSERT INTO Workflows with embedded file markers
                 if (sql.IndexOf("INSERT INTO Workflows", StringComparison.OrdinalIgnoreCase) >= 0
@@ -277,17 +280,25 @@ namespace Dnp.ScriptRunner
                     continue;
                 }
 
-                run.Result.FailuresList.Add(result);
-                await run.ReportAsync(ScriptRunEventKind.StatementFailed, $"ERROR {label}: {res}", filePath, result);
-
-                var action = run.Options.OnError?.Invoke(result) ?? run.Options.ErrorAction;
-                if (action == ScriptErrorAction.Stop)
-                {
-                    run.Result.Stopped = true;
+                if (await HandleFailureAsync(result, label, run))
                     return;
-                }
-                if (action == ScriptErrorAction.SkipFile) return;
             }
+        }
+
+        // Records a failed statement and asks the error policy what to do. Returns true when the current file should
+        // stop executing (SkipFile or Stop; Stop also marks the whole run as stopped).
+        private static async Task<bool> HandleFailureAsync(ScriptStatementResult result, string label, RunContext run)
+        {
+            run.Result.FailuresList.Add(result);
+            await run.ReportAsync(ScriptRunEventKind.StatementFailed, $"ERROR {label}: {result.Error}", result.FilePath, result);
+
+            var action = run.Options.OnError?.Invoke(result) ?? run.Options.ErrorAction;
+            if (action == ScriptErrorAction.Stop)
+            {
+                run.Result.Stopped = true;
+                return true;
+            }
+            return action == ScriptErrorAction.SkipFile;
         }
 
         // Per-run state shared by the recursive file walk
