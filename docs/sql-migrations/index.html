@@ -168,19 +168,14 @@ All selected scripts processed. 1 statement(s) succeeded, 0 failed, 4 file(s) sk
   with:
     dotnet-version: 10.0.x
 
-- name: Download ScriptRunner
-  env:
-    GH_TOKEN: ${{ github.token }}
-  run: |
-    gh release download --repo cccsdh/Dnp.ScriptRunner \
-      --pattern 'ScriptRunner-linux-x64-*.tar.gz' --output sr.tar.gz
-    mkdir sr &amp;&amp; tar -xzf sr.tar.gz -C sr
+- name: Install ScriptRunner
+  run: dotnet tool install -g DoughnutsPublishing.ScriptRunner.Tool
 
 - name: Apply database migrations
   env:
     SCRIPTRUNNER_CONNECTION: ${{ secrets.DB_CONNECTION }}
   run: |
-    ./sr/Dnp.ScriptRunner -p PostgreSQL -d ./sql \
+    scriptrunner -p PostgreSQL -d ./sql \
       --journal --transaction-per-file \
       --var Env=production -o json &gt; migration-result.json</code></pre></div>
         </div>
@@ -192,7 +187,7 @@ All selected scripts processed. 1 statement(s) succeeded, 0 failed, 4 file(s) sk
             <li>The exit code is non-zero on any failure, so the job fails; <code>-o json</code> leaves a summary with every failure and its database error code</li>
             <li>Preview a deploy with <code>--journal --dry-run</code>: it lists the scripts that would run without changing the database</li>
           </ul>
-          <p style="margin-top:16px;color:var(--muted);font-size:15px">Any CI system that can run a shell command works the same way: download a release, set <code>SCRIPTRUNNER_CONNECTION</code>, and run the command.</p>
+          <p style="margin-top:16px;color:var(--muted);font-size:15px">Any CI system that can run a shell command works the same way: install the tool (or download a release), set <code>SCRIPTRUNNER_CONNECTION</code>, and run the command. To pin the version, commit a local tool manifest (<code>dotnet new tool-manifest</code>, <code>dotnet tool install DoughnutsPublishing.ScriptRunner.Tool</code>) and run <code>dotnet tool restore</code> then <code>dotnet scriptrunner</code> in the pipeline.</p>
         </div>
       </div>
     </div>

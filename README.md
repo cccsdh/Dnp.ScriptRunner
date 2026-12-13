@@ -48,6 +48,30 @@ Each release on the [Releases](https://github.com/cccsdh/Dnp.ScriptRunner/releas
 
 Each platform is built and released by its own GitHub Actions workflow (`build-windows.yml` and `build-linux.yml`). Both publish into the same release for a given commit.
 
+### Install as a .NET tool
+
+The tool needs the [.NET 10 runtime](https://dotnet.microsoft.com/download/dotnet/10.0) and runs on Windows x64 and Linux x64; `dotnet tool install` downloads only the build for your platform.
+
+```bash
+# Install for your user account, then run it from any terminal
+dotnet tool install -g DoughnutsPublishing.ScriptRunner.Tool
+scriptrunner
+
+# Update to the latest version / remove it
+dotnet tool update -g DoughnutsPublishing.ScriptRunner.Tool
+dotnet tool uninstall -g DoughnutsPublishing.ScriptRunner.Tool
+```
+
+To pin the version for a repository or CI job, install it as a local tool instead. The version is recorded in `.config/dotnet-tools.json`, which you commit, and `dotnet tool restore` installs it on another machine:
+
+```bash
+dotnet new tool-manifest            # once per repository
+dotnet tool install DoughnutsPublishing.ScriptRunner.Tool
+dotnet scriptrunner --help          # local tools run through dotnet
+```
+
+The tool includes the example scripts. Copy them to a folder of your own with `scriptrunner --copy-examples ./scriptrunner-examples`; the `sqlite` set runs without a database server.
+
 ## Build
 
 Restore packages and build the solution:
@@ -68,7 +92,7 @@ The DB2 driver comes from a different IBM package on each platform (`Net.IBM.Dat
 
 ## Run
 
-Run the application (adjust project path if needed):
+Installed as a .NET tool, run `scriptrunner`. From a release download, run `Dnp.ScriptRunner.exe` (Windows) or `./Dnp.ScriptRunner` (Linux). From source (adjust the project path if needed):
 
 ```bash
 dotnet run --project ./ScriptRunner/Dnp.ScriptRunner.csproj
