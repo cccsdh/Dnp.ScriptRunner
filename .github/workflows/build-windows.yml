@@ -10,6 +10,7 @@ on:
 permissions:
   contents: write
   actions: read
+  packages: write
 
 jobs:
   build:
@@ -78,6 +79,17 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         run: dotnet pack ScriptRunner.Core/Dnp.ScriptRunner.Core.csproj --configuration Release --no-build -p:Version="$VERSION" -o ./artifacts/nupkg
+
+      # Also publish the library to this repository's GitHub Packages feed, so consumers can add it as a NuGet
+      # source instead of downloading the .nupkg from the release.
+      - name: Push library package to GitHub Packages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: >
+          dotnet nuget push ./artifacts/nupkg/*.nupkg
+          --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
+          --api-key "${{ secrets.GITHUB_TOKEN }}"
+          --skip-duplicate
 
       - name: Create or update GitHub release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
