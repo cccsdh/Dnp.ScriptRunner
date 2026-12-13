@@ -24,6 +24,10 @@ namespace Dnp.ScriptRunner
         protected override void ConfigureJsonParameter(DbParameter parameter) =>
             ((NpgsqlParameter)parameter).NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Jsonb;
 
+        // Npgsql maps DbType.DateTime to 'timestamp with time zone', which only accepts UTC values and does not match
+        // the journal's plain TIMESTAMP column; DateTime2 maps to 'timestamp without time zone'.
+        protected override System.Data.DbType TimestampDbType => System.Data.DbType.DateTime2;
+
         public override string GenerateSchemaScript()
         {
             var sb = new StringBuilder();

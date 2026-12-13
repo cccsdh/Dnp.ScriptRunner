@@ -1,0 +1,80 @@
+name: Database Tests
+
+# Runs the DatabaseIntegrationTests against real PostgreSQL, SQL Server and MySQL servers (service containers).
+# Oracle and DB2 are not covered: their images are too large or slow to start for every build.
+
+on:
+  push:
+    branches: [ main, master ]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  database-tests:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ScriptRunner_Test1
+          POSTGRES_DB: srtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: ScriptRunner_Test1
+        ports:
+          - 1433:1433
+
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ScriptRunner_Test1
+          MYSQL_DATABASE: srtest
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -pScriptRunner_Test1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+
+    # Throwaway passwords for containers that exist only for this job
+    env:
+      SCRIPTRUNNER_TEST_POSTGRES: Host=localhost;Port=5432;Database=srtest;Username=postgres;Password=ScriptRunner_Test1
+      SCRIPTRUNNER_TEST_SQLSERVER: Server=localhost,1433;Database=master;User Id=sa;Password=ScriptRunner_Test1;TrustServerCertificate=True
+      SCRIPTRUNNER_TEST_MYSQL: Server=localhost;Port=3306;Database=srtest;User ID=root;Password=ScriptRunner_Test1;AllowPublicKeyRetrieval=True
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET (10)
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+
+      - name: Build
+        run: dotnet build ScriptRunner.Tests --configuration Release
+
+      # The tests wait up to two minutes for each server to accept connections (SQL Server has no health check here)
+      - name: Test against PostgreSQL, SQL Server and MySQL
+        run: dotnet test ScriptRunner.Tests --no-build --configuration Release --filter "TestCategory=Database" --verbosity normal
