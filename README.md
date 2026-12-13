@@ -39,10 +39,11 @@ For a walkthrough of every interactive prompt, including the schema create scrip
 
 ## Download
 
-Each release on the [Releases](https://github.com/cccsdh/Dnp.ScriptRunner/releases) page has one download per platform, plus the library package:
+Each release on the [Releases](https://github.com/cccsdh/Dnp.ScriptRunner/releases) page has one download per platform (each includes the example scripts in an `examples` folder); the tool and library are on nuget.org:
 
 - Windows x64: `ScriptRunner-win-x64-<version>.zip`, run `Dnp.ScriptRunner.exe`
 - Linux x64: `ScriptRunner-linux-x64-<version>.tar.gz`, extract with `tar -xzf` and run `./Dnp.ScriptRunner`
+- .NET tool: `dotnet tool install -g DoughnutsPublishing.ScriptRunner.Tool` from [nuget.org](https://www.nuget.org/packages/DoughnutsPublishing.ScriptRunner.Tool), then run `scriptrunner` (needs the .NET 10 runtime; Windows x64 and Linux x64)
 - .NET library: `dotnet add package DoughnutsPublishing.ScriptRunner` from [nuget.org](https://www.nuget.org/packages/DoughnutsPublishing.ScriptRunner) (the `.nupkg` is also attached to each release) to call ScriptRunner from your own code (see [Use as a library](#use-as-a-library-call-from-your-own-programs))
 
 Each platform is built and released by its own GitHub Actions workflow (`build-windows.yml` and `build-linux.yml`). Both publish into the same release for a given commit.
@@ -114,6 +115,7 @@ Run `Dnp.ScriptRunner --help` for the full list. The main options:
 | `-o`, `--output json` | Print a machine-readable summary on stdout; progress goes to stderr |
 | `--save` | Save the connection string and directory to the user settings for the interactive mode (not done by default) |
 | `--workflow-upsert` | Treat `INSERT INTO Workflows` statements that use an embedded file tag as an upsert keyed on `Name` (off by default) |
+| `--copy-examples <folder>` | Copy the bundled example scripts into a folder and exit (existing files are kept) |
 | `-h`, `--help` / `--version` | Show all options / the version |
 
 Examples:

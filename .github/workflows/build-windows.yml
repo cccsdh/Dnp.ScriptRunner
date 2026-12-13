@@ -90,22 +90,39 @@ jobs:
         shell: bash
         run: dotnet pack ScriptRunner.Core/Dnp.ScriptRunner.Core.csproj --configuration Release --no-build -p:Version="$VERSION" -o ./artifacts/nupkg
 
-      # Also publish the library to this repository's GitHub Packages feed, so consumers can add it as a NuGet
-      # source instead of downloading the .nupkg from the release.
-      - name: Push library package to GitHub Packages
+      # The .NET tool (dotnet tool install -g DoughnutsPublishing.ScriptRunner.Tool): a top-level package plus one
+      # package per platform. Each platform is packed on its own (-r), because restore picks IBM's DB2 driver package
+      # per platform and a single multi-platform pack would put the Windows driver in every package. The one-step pack
+      # is used only for the top-level package.
+      - name: Pack .NET tool packages
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
-        run: >
-          dotnet nuget push ./artifacts/nupkg/*.nupkg
-          --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
-          --api-key "${{ secrets.GITHUB_TOKEN }}"
-          --skip-duplicate
-          --no-symbols
+        run: |
+          dotnet pack ScriptRunner/Dnp.ScriptRunner.csproj --configuration Release -p:PackTool=true -p:Version="$VERSION" -o ./artifacts/tool
+          rm -f ./artifacts/tool/*.win-x64.*.nupkg ./artifacts/tool/*.linux-x64.*.nupkg
+          for rid in win-x64 linux-x64; do
+            dotnet pack ScriptRunner/Dnp.ScriptRunner.csproj --configuration Release -r "$rid" -p:PackTool=true -p:Version="$VERSION" -o ./artifacts/tool
+          done
+          ls -l ./artifacts/tool
+
+      # Also publish the packages to this repository's GitHub Packages feed, so consumers can add it as a NuGet
+      # source. Platform packages go before the tool's top-level package, which installs fail without.
+      - name: Push packages to GitHub Packages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          for pkg in ./artifacts/nupkg/*.nupkg ./artifacts/tool/*.win-x64.*.nupkg ./artifacts/tool/*.linux-x64.*.nupkg \
+                     "./artifacts/tool/DoughnutsPublishing.ScriptRunner.Tool.$VERSION.nupkg"; do
+            dotnet nuget push "$pkg" \
+              --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
+              --api-key "${{ secrets.GITHUB_TOKEN }}" \
+              --skip-duplicate --no-symbols
+          done
 
       # Publish to nuget.org (package + .snupkg symbols) with Trusted Publishing: no long-lived API key. NuGet/login
       # trades this run's GitHub OIDC token for a temporary API key (valid 1 hour, one use). Needs:
       #   - a Trusted Publishing policy on nuget.org: owner cccsdh, repository Dnp.ScriptRunner,
-      #     workflow file build-windows.yml
+      #     workflow file build-windows.yml, covering the DoughnutsPublishing.ScriptRunner* package IDs
       #   - a NUGET_USER repository secret holding the nuget.org profile name (not the email address)
       # Without NUGET_USER the publish is skipped.
       - name: Check nuget.org publishing is configured
@@ -129,23 +146,32 @@ jobs:
         with:
           user: ${{ secrets.NUGET_USER }}
 
-      - name: Push library package to nuget.org
+      - name: Push packages to nuget.org
         if: steps.nuget-check.outputs.enabled == 'true'
         shell: bash
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         # No --skip-duplicate: nuget.org answers 409 for several rejections (not only an existing version), and that
         # flag would hide all of them as "already exists". Skip a version that is already public instead, and let any
-        # other rejection fail the step with nuget.org's own message.
+        # other rejection fail the step with nuget.org's own message. The library's .snupkg is pushed with it.
+        # Order: the tool's platform packages, then its top-level package, then the library.
         run: |
-          id=doughnutspublishing.scriptrunner
-          if curl -sfI "https://api.nuget.org/v3-flatcontainer/$id/$VERSION/$id.$VERSION.nupkg" > /dev/null; then
-            echo "::notice::DoughnutsPublishing.ScriptRunner $VERSION is already on nuget.org; skipping."
-            exit 0
-          fi
-          dotnet nuget push ./artifacts/nupkg/*.nupkg \
-            --source https://api.nuget.org/v3/index.json \
-            --api-key "$NUGET_API_KEY"
+          push() {
+            local file="$1" id="$2"
+            local lower
+            lower=$(echo "$id" | tr '[:upper:]' '[:lower:]')
+            if curl -sfI "https://api.nuget.org/v3-flatcontainer/$lower/$VERSION/$lower.$VERSION.nupkg" > /dev/null; then
+              echo "::notice::$id $VERSION is already on nuget.org; skipping."
+              return 0
+            fi
+            dotnet nuget push "$file" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"
+          }
+          tool=DoughnutsPublishing.ScriptRunner.Tool
+          for rid in win-x64 linux-x64; do
+            push "./artifacts/tool/$tool.$rid.$VERSION.nupkg" "$tool.$rid"
+          done
+          push "./artifacts/tool/$tool.$VERSION.nupkg" "$tool"
+          push "./artifacts/nupkg/DoughnutsPublishing.ScriptRunner.$VERSION.nupkg" DoughnutsPublishing.ScriptRunner
 
       - name: Create or update GitHub release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
