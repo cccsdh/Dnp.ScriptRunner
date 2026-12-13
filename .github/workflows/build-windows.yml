@@ -138,9 +138,9 @@ jobs:
         # flag would hide all of them as "already exists". Skip a version that is already public instead, and let any
         # other rejection fail the step with nuget.org's own message.
         run: |
-          id=dnp.scriptrunner.core
+          id=doughnutspublishing.scriptrunner
           if curl -sfI "https://api.nuget.org/v3-flatcontainer/$id/$VERSION/$id.$VERSION.nupkg" > /dev/null; then
-            echo "::notice::Dnp.ScriptRunner.Core $VERSION is already on nuget.org; skipping."
+            echo "::notice::DoughnutsPublishing.ScriptRunner $VERSION is already on nuget.org; skipping."
             exit 0
           fi
           dotnet nuget push ./artifacts/nupkg/*.nupkg \
