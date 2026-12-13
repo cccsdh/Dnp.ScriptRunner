@@ -3,6 +3,12 @@ name: Linux Build and Release
 on:
   push:
     branches: [ main, master ]
+    # A push that changes only docs (the website, Markdown, LICENSE) does not build or create a release; those
+    # changes ship with the next release that changes code. The GitHub Pages site deploys separately either way.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
   pull_request:
     branches: [ main, master ]
   workflow_dispatch: {}

@@ -264,6 +264,23 @@ Contributions are welcome. Typical workflow:
 
 Follow existing coding styles and include unit/integration tests for new behavior.
 
+### Running the tests
+
+`dotnet test` runs the unit tests and the SQLite engine tests. The database tests (`DatabaseIntegrationTests`) run against real PostgreSQL, SQL Server and MySQL servers, and are skipped unless a connection string is set for that database. The `Database Tests` workflow runs them in CI against service containers. To run them locally with Docker:
+
+```bash
+docker run -d --rm --name sr-pg -e POSTGRES_PASSWORD=ScriptRunner_Test1 -e POSTGRES_DB=srtest -p 5432:5432 postgres:17
+docker run -d --rm --name sr-mssql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD=ScriptRunner_Test1 -p 1433:1433 mcr.microsoft.com/mssql/server:2022-latest
+docker run -d --rm --name sr-mysql -e MYSQL_ROOT_PASSWORD=ScriptRunner_Test1 -e MYSQL_DATABASE=srtest -p 3306:3306 mysql:8.4
+
+export SCRIPTRUNNER_TEST_POSTGRES="Host=localhost;Port=5432;Database=srtest;Username=postgres;Password=ScriptRunner_Test1"
+export SCRIPTRUNNER_TEST_SQLSERVER="Server=localhost,1433;Database=master;User Id=sa;Password=ScriptRunner_Test1;TrustServerCertificate=True"
+export SCRIPTRUNNER_TEST_MYSQL="Server=localhost;Port=3306;Database=srtest;User ID=root;Password=ScriptRunner_Test1;AllowPublicKeyRetrieval=True"
+dotnet test --filter "TestCategory=Database"
+```
+
+Set only the variables for the databases you have; the others are skipped. Oracle and DB2 are not covered.
+
 ## License
 
 This project is licensed under the MIT License. See the `LICENSE` file in the repository for the full license text.
