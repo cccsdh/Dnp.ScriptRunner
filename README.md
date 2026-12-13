@@ -100,7 +100,9 @@ Run `Dnp.ScriptRunner --help` for the full list. The main options:
 | `-d`, `--dir` | Scripts directory. With no files named, every `.sql`/`.txt` file in it runs in name order |
 | `file ...` | Specific `.sql` / `.txt` files to run, in order, relative to the scripts directory or absolute |
 | `--on-error stop\|continue\|skip-file` | What to do when a statement fails (default `stop`) |
-| `--journal` | Record each applied `.sql` file (with a SHA-256 checksum) in a journal table, `ScriptRunnerJournal` by default (`--journal-table` to change), and skip it on later runs. A script that changed after it was applied fails the run (`--journal-mismatch warn` to skip it with a warning instead) |
+| `--journal` | Record each applied `.sql` file (with a SHA-256 checksum) in a journal table and skip it on later runs |
+| `--journal-table <name>` | Journal table name, optionally `schema.table` (default `ScriptRunnerJournal`; created if missing). Used with `--journal` |
+| `--journal-mismatch fail\|warn` | When a journaled script has changed since it was applied: fail and stop the run (default), or skip it with a warning |
 | `--transaction-per-file` | Run each `.sql` file in a transaction and roll it back if any statement fails. MySQL and Oracle commit DDL implicitly, so `CREATE`/`ALTER`/`DROP` cannot be rolled back there |
 | `--var Name=Value` | Replace `$(Name)` in scripts (repeatable). Names without a `--var` fall back to environment variables. Substitution only happens when at least one `--var` is given |
 | `--dry-run` | Show the statements that would run (after variables and embedded files are resolved) without executing anything |
@@ -109,6 +111,8 @@ Run `Dnp.ScriptRunner --help` for the full list. The main options:
 | `--log-dir <dir>` | Where to write the run log (default: the scripts directory) |
 | `-o`, `--output json` | Print a machine-readable summary on stdout; progress goes to stderr |
 | `--save` | Save the connection string and directory to the user settings for the interactive mode (not done by default) |
+| `--workflow-upsert` | Treat `INSERT INTO Workflows` statements that use an embedded file tag as an upsert keyed on `Name` (off by default) |
+| `-h`, `--help` / `--version` | Show all options / the version |
 
 Examples:
 
