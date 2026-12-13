@@ -134,11 +134,18 @@ jobs:
         shell: bash
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-        run: >
-          dotnet nuget push ./artifacts/nupkg/*.nupkg
-          --source https://api.nuget.org/v3/index.json
-          --api-key "$NUGET_API_KEY"
-          --skip-duplicate
+        # No --skip-duplicate: nuget.org answers 409 for several rejections (not only an existing version), and that
+        # flag would hide all of them as "already exists". Skip a version that is already public instead, and let any
+        # other rejection fail the step with nuget.org's own message.
+        run: |
+          id=dnp.scriptrunner.core
+          if curl -sfI "https://api.nuget.org/v3-flatcontainer/$id/$VERSION/$id.$VERSION.nupkg" > /dev/null; then
+            echo "::notice::Dnp.ScriptRunner.Core $VERSION is already on nuget.org; skipping."
+            exit 0
+          fi
+          dotnet nuget push ./artifacts/nupkg/*.nupkg \
+            --source https://api.nuget.org/v3/index.json \
+            --api-key "$NUGET_API_KEY"
 
       - name: Create or update GitHub release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
