@@ -14,13 +14,22 @@
     <Authors>S. Doug Hunt</Authors>
     <Company>Doughnuts Publishing</Company>
     <Copyright>© 2026 Doughnuts Publishing</Copyright>
-    <Description>Embeddable SQL script runner for .NET. Run .sql files, script lists and inline SQL against PostgreSQL, SQL Server, MySQL, Oracle, DB2 and SQLite from your own application, and generate schema create scripts (DDL and data) from a live database.</Description>
-    <PackageTags>sql;sql-script-runner;database;migration;schema;ddl;postgresql;sqlserver;mysql;oracle;db2;sqlite;devops;ci-cd</PackageTags>
+    <Description>Embeddable SQL script runner and migration tool for .NET. Run .sql files, script lists and inline SQL against PostgreSQL, SQL Server, MySQL, Oracle, DB2 and SQLite from your own application, apply only new scripts with a checksummed migration journal, and generate schema create scripts (DDL and data) from a live database.</Description>
+    <PackageTags>sql;sql-script-runner;database;migration;migrations;database-migrations;schema-migrations;schema;ddl;postgresql;sqlserver;mysql;oracle;db2;sqlite;devops;ci-cd</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://cccsdh.github.io/Dnp.ScriptRunner/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/cccsdh/Dnp.ScriptRunner</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>https://github.com/cccsdh/Dnp.ScriptRunner/releases</PackageReleaseNotes>
+
+    <!-- Debugging support for package consumers: a .snupkg symbols package (published to the nuget.org symbol
+         server alongside the package) and Source Link, so a debugger can step into the library's source. -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Dnp.ScriptRunner.Tests" />

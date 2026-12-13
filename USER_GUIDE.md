@@ -261,7 +261,7 @@ Schema generation is only offered interactively; from code, use `SqlScriptRunner
 
 ## 6. Calling ScriptRunner from your own program
 
-Everything the console app does is available as a .NET library, `Dnp.ScriptRunner.Core`, with no prompts or console output. Reference `ScriptRunner.Core/Dnp.ScriptRunner.Core.csproj` (or a package built with `dotnet pack ScriptRunner.Core`) and call:
+Everything the console app does is available as a .NET library, `Dnp.ScriptRunner.Core`, with no prompts or console output. Add it with `dotnet add package Dnp.ScriptRunner.Core` (or reference `ScriptRunner.Core/Dnp.ScriptRunner.Core.csproj` from source) and call:
 
 ```csharp
 using Dnp.ScriptRunner;

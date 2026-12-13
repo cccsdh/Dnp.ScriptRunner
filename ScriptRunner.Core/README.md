@@ -10,17 +10,14 @@ from an ASP.NET Core startup, a worker service, a deployment tool, an integratio
 
 ## Install
 
-Reference the project from source:
+```bash
+dotnet add package Dnp.ScriptRunner.Core
+```
+
+Or reference the project from source:
 
 ```bash
 dotnet add reference path/to/Dnp.ScriptRunner/ScriptRunner.Core/Dnp.ScriptRunner.Core.csproj
-```
-
-Or build a NuGet package and add it from a local feed:
-
-```bash
-dotnet pack ScriptRunner.Core -c Release -o ./nupkg
-dotnet add package Dnp.ScriptRunner.Core --source ./nupkg
 ```
 
 PostgreSQL, SQL Server, MySQL, Oracle and SQLite drivers come with the package. **DB2 only:** IBM ships a separate
@@ -146,5 +143,6 @@ statement number, SQL, error, provider `ErrorCode` and `Exception` for each), `S
   checksum. A file is journaled only when all its statements succeed.
 - The library never prompts, never reads `script-runner-settings.json` and writes nothing to disk except your `Log`.
 
-Licensed under the MIT License. Source, console app and full documentation:
-<https://github.com/cccsdh/Dnp.ScriptRunner>.
+Licensed under the MIT License. Website: <https://cccsdh.github.io/Dnp.ScriptRunner/> (including a
+[SQL migrations guide](https://cccsdh.github.io/Dnp.ScriptRunner/sql-migrations/)). Source, console app and full
+documentation: <https://github.com/cccsdh/Dnp.ScriptRunner>.
