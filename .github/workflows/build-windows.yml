@@ -90,6 +90,24 @@ jobs:
           --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
           --api-key "${{ secrets.GITHUB_TOKEN }}"
           --skip-duplicate
+          --no-symbols
+
+      # Publish to nuget.org (package + .snupkg symbols). Needs a NUGET_API_KEY repository secret: an API key
+      # from nuget.org scoped to push Dnp.ScriptRunner.Core. Without the secret the step is skipped.
+      - name: Push library package to nuget.org
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          if [ -z "$NUGET_API_KEY" ]; then
+            echo "::notice::NUGET_API_KEY secret not set; skipping the nuget.org publish."
+            exit 0
+          fi
+          dotnet nuget push ./artifacts/nupkg/*.nupkg \
+            --source https://api.nuget.org/v3/index.json \
+            --api-key "$NUGET_API_KEY" \
+            --skip-duplicate
 
       - name: Create or update GitHub release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

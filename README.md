@@ -13,6 +13,8 @@ ScriptRunner is a free, open-source **SQL script runner** for **PostgreSQL, SQL 
 
 It runs `.sql` files, `.txt` script lists and inline SQL in a reproducible, auditable way, and can generate a schema create script (DDL, optionally with data) from any live database.
 
+Website and documentation: **https://cccsdh.github.io/Dnp.ScriptRunner/**, including a [guide to running SQL migrations with the journal](https://cccsdh.github.io/Dnp.ScriptRunner/sql-migrations/).
+
 For a walkthrough of every interactive prompt, including the schema create script feature, see the [User Guide](USER_GUIDE.md). For the library API, see [ScriptRunner.Core/README.md](ScriptRunner.Core/README.md).
 
 
@@ -41,7 +43,7 @@ Each release on the [Releases](https://github.com/cccsdh/Dnp.ScriptRunner/releas
 
 - Windows x64: `ScriptRunner-win-x64-<version>.zip`, run `Dnp.ScriptRunner.exe`
 - Linux x64: `ScriptRunner-linux-x64-<version>.tar.gz`, extract with `tar -xzf` and run `./Dnp.ScriptRunner`
-- .NET library: `Dnp.ScriptRunner.Core.<version>.nupkg`, add it to a local NuGet feed to call ScriptRunner from your own code (see [Use as a library](#use-as-a-library-call-from-your-own-programs))
+- .NET library: `dotnet add package Dnp.ScriptRunner.Core` from [nuget.org](https://www.nuget.org/packages/Dnp.ScriptRunner.Core) (the `.nupkg` is also attached to each release) to call ScriptRunner from your own code (see [Use as a library](#use-as-a-library-call-from-your-own-programs))
 
 Each platform is built and released by its own GitHub Actions workflow (`build-windows.yml` and `build-linux.yml`). Both publish into the same release for a given commit.
 
@@ -166,13 +168,12 @@ await SqlScriptRunner.RunSqlAsync(new ScriptRunOptions(DatabaseProvider.Sqlite, 
 string ddl = SqlScriptRunner.GenerateSchemaScript(DatabaseProvider.SqlServer, connectionString, includeData: true);
 ```
 
-Add it to your project with a project reference, or pack it as a NuGet package:
+Add it from [NuGet](https://www.nuget.org/packages/Dnp.ScriptRunner.Core), or reference the project from source:
 
 ```bash
-dotnet add reference path/to/Dnp.ScriptRunner/ScriptRunner.Core/Dnp.ScriptRunner.Core.csproj
+dotnet add package Dnp.ScriptRunner.Core
 # or
-dotnet pack ScriptRunner.Core -c Release -o ./nupkg
-dotnet add package Dnp.ScriptRunner.Core --source ./nupkg
+dotnet add reference path/to/Dnp.ScriptRunner/ScriptRunner.Core/Dnp.ScriptRunner.Core.csproj
 ```
 
 If you use DB2, also add IBM's driver package for your platform (`Net.IBM.Data.Db2` on Windows, `Net.IBM.Data.Db2-lnx` on Linux). The full API reference, options table and more examples are in [ScriptRunner.Core/README.md](ScriptRunner.Core/README.md).
