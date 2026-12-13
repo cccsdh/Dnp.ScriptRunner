@@ -41,8 +41,8 @@
     <PackageReference Include="MySql.Data" Version="26.10.0" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
-    <PackageReference Include="Npgsql" Version="10.0.3" />
-    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.200" />
     <!-- IBM ships a separate DB2 driver package per OS (Net.IBM.Data.Db2 / Net.IBM.Data.Db2-lnx), both exposing
          IBM.Data.Db2. The library only compiles against it; the host application references the package for its
          platform so the matching native client is deployed. -->
