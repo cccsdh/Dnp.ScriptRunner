@@ -34,6 +34,25 @@ namespace Dnp.ScriptRunner
             return Path.IsPathRooted(normalized) ? normalized : Path.GetFullPath(Path.Combine(baseDirectory ?? string.Empty, normalized));
         }
 
+        /// <summary>
+        /// Removes a comment from a line of a .txt script list and trims it. A line starting with <c>#</c> or <c>--</c>
+        /// is entirely a comment; otherwise a <c>#</c> or <c>--</c> preceded by whitespace starts a trailing comment
+        /// (so file names that merely contain those characters still work). Returns an empty string when nothing remains.
+        /// </summary>
+        public static string StripListComment(string line)
+        {
+            var trimmed = line.Trim();
+            if (trimmed.StartsWith('#') || trimmed.StartsWith("--", StringComparison.Ordinal)) return string.Empty;
+
+            for (var i = 1; i < trimmed.Length; i++)
+            {
+                if (!char.IsWhiteSpace(trimmed[i - 1])) continue;
+                if (trimmed[i] == '#' || (trimmed[i] == '-' && i + 1 < trimmed.Length && trimmed[i + 1] == '-'))
+                    return trimmed.Substring(0, i).TrimEnd();
+            }
+            return trimmed;
+        }
+
         // File names are case-insensitive on Windows but case-sensitive on Linux.
         public static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 

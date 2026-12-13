@@ -46,6 +46,28 @@ namespace Dnp.ScriptRunner.Tests
         }
 
         [TestMethod]
+        public async Task ListFile_Comments_AreIgnoredWithoutWarnings()
+        {
+            Write("01_create.sql", "CREATE TABLE log (name TEXT);");
+            Write("02_insert.sql", "INSERT INTO log VALUES ('x');");
+            Write("main.txt",
+                "# Release notes: creates the log table, then seeds it\n" +
+                "-- Owner: platform team\n" +
+                "\n" +
+                "01_create.sql   # schema\n" +
+                "02_insert.sql -- seed data\n");
+            var warnings = new List<string>();
+            var options = Options("main.txt");
+            options.OnEvent = e => { if (e.Kind == ScriptRunEventKind.Warning) warnings.Add(e.Message); };
+
+            var result = await SqlScriptRunner.RunAsync(options);
+
+            Assert.IsTrue(result.Success);
+            Assert.AreEqual(2, result.ExecutedFiles.Count);
+            Assert.AreEqual(0, warnings.Count, string.Join("; ", warnings));
+        }
+
+        [TestMethod]
         public async Task GoSeparatedBatches_RunAsSeparateStatements()
         {
             Write("01.sql", "CREATE TABLE t (v INTEGER);\nGO\nINSERT INTO t VALUES (1);\ngo\nINSERT INTO t VALUES (2);\n");

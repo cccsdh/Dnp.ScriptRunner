@@ -23,6 +23,9 @@ namespace Dnp.ScriptRunner
         public Dictionary<string, string>? EmbeddedFileMarkers { get; set; } = null;
         public bool EnableEmbeddedTypeDetection { get; set; } = true;
 
+        /// <summary>Treat INSERT INTO Workflows statements with embedded files as upserts keyed on Name.</summary>
+        public bool EnableWorkflowUpsert { get; set; }
+
         /// <summary>Folder for run logs. Null writes the log into the scripts directory.</summary>
         public string? LogDirectory { get; set; }
 

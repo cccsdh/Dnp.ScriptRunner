@@ -100,6 +100,20 @@ namespace Dnp.ScriptRunner.Tests
         }
 
         [TestMethod]
+        [DataRow("# Release 2026.12: schema changes", "")]
+        [DataRow("   -- indented comment", "")]
+        [DataRow("01_schema.sql   # creates the core tables", "01_schema.sql")]
+        [DataRow("01_schema.sql -- creates the core tables", "01_schema.sql")]
+        [DataRow(">> nested/list.txt  # reference data", ">> nested/list.txt")]
+        [DataRow("issue#42_fix.sql", "issue#42_fix.sql")]
+        [DataRow("a--b.sql", "a--b.sql")]
+        [DataRow("  02_data.sql  ", "02_data.sql")]
+        public void StripListComment_RemovesFullLineAndTrailingComments(string line, string expected)
+        {
+            Assert.AreEqual(expected, ScriptHelpers.StripListComment(line));
+        }
+
+        [TestMethod]
         public void ReplaceVariables_ReplacesCaseInsensitively()
         {
             var vars = new Dictionary<string, string> { ["Schema"] = "dbo" };

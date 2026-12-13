@@ -32,6 +32,17 @@ namespace Dnp.ScriptRunner
                 .ToList();
         }
 
+        /// <summary>
+        /// True when <paramref name="name"/> is usable as <see cref="ScriptRunOptions.JournalTable"/>: letters, digits and
+        /// underscores, optionally as schema.table.
+        /// </summary>
+        public static bool IsValidJournalTableName(string? name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            try { ScriptJournal.ValidateTableName(name); return true; }
+            catch (ArgumentException) { return false; }
+        }
+
         /// <summary>Parses a provider name such as "PostgreSQL" or "sqlserver" (case-insensitive).</summary>
         public static bool TryParseProvider(string? value, out DatabaseProvider provider) =>
             Enum.TryParse(value, ignoreCase: true, out provider) && Enum.IsDefined(provider);
@@ -209,8 +220,9 @@ namespace Dnp.ScriptRunner
                 {
                     if (run.Result.Stopped) return;
                     run.CancellationToken.ThrowIfCancellationRequested();
-                    var line = raw.Trim();
-                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    // '#' and '--' comments document the list; they are never treated as file names
+                    var line = ScriptHelpers.StripListComment(raw);
+                    if (line.Length == 0) continue;
 
                     if (line.StartsWith(">>"))
                     {

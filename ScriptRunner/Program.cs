@@ -6,8 +6,13 @@
  * Licensed under the MIT License. See LICENSE in project root for license details.
  */
 
+using System.Runtime.CompilerServices;
 using System.Text;
 using Dnp.ScriptRunner.Screens;
+using Spectre.Console;
+
+// GenerateAssemblyInfo is off for this project (Directory.Build.props), so declare this here rather than in the csproj
+[assembly: InternalsVisibleTo("Dnp.ScriptRunner.Tests")]
 
 namespace Dnp.ScriptRunner
 {
@@ -20,6 +25,11 @@ namespace Dnp.ScriptRunner
         static async Task<int> Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
+
+            // With --output json, stdout carries only the JSON summary: send all console output to stderr
+            if (CommandLineMode.WantsJsonOutput(args))
+                AnsiConsole.Console = AnsiConsole.Create(new AnsiConsoleSettings { Out = new AnsiConsoleOutput(Console.Error) });
+
             Helpers.RenderHeader();
 
             var settings = Settings.Load();

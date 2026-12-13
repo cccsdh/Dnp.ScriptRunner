@@ -89,7 +89,7 @@ Type detection for `<DnPTxt>` markers
 
 Settings (script-runner-settings.json)
 
-You can customize embedded markers and detection via a `script-runner-settings.json` file placed in the application folder. Example settings:
+You can customize embedded markers and detection via `script-runner-settings.json` in your user settings folder (%APPDATA%\ScriptRunner on Windows, ~/.config/ScriptRunner on Linux; a file in the application folder is still read if no user file exists). Example settings:
 
 {
   "EmbeddedFileMarkers": {
@@ -120,6 +120,15 @@ Each provider folder contains a `_Scripts.txt` file (for example `sqlserver_Scri
 .\Script1.sql   - refers to Script1.sql in the current folder
 .\folder\Script2.sql  - refers to Script2.sql in the subfolder "folder"
 >>.\MoreScripts.txt  - refers to another index file "MoreScripts.txt" in the current folder, allowing nested script execution.
+# Some note       - a comment line; lines starting with # or -- document the list and are skipped
+.\Script3.sql  # why it runs here - a trailing comment; # or -- after whitespace starts a comment
+
+Comments let an index file double as release documentation, for example:
+
+# Release 2026.12 - order history
+# Owner: platform team. Run after the 2026.11 release.
+01_create_db_and_schema.sql   # new Countries table
+02_insert_countries.sql       -- seed data, safe to re-run with --journal
 
 Results:
 After executing Script_Runner with the provided example scripts, you will have a "World" database populated with a "Countries" table containing 20 country records, and a results log file documenting the execution in the script folder.

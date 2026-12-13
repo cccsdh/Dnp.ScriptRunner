@@ -12,15 +12,13 @@
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Dnp.ScriptRunner.Tests" />
-  </ItemGroup>
-  <ItemGroup>
     <Compile Remove=".github\**" />
     <EmbeddedResource Remove=".github\**" />
     <None Remove=".github\**" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Spectre.Console" Version="0.56.0" />
+    <PackageReference Include="System.CommandLine" Version="3.0.1" />
   </ItemGroup>
   <ItemGroup>
     <!-- The script engine and database providers live in the Dnp.ScriptRunner.Core library. -->

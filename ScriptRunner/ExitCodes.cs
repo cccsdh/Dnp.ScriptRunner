@@ -17,5 +17,6 @@ namespace Dnp.ScriptRunner
         public const int DirectoryNotFound = 3;
         public const int SchemaFailed = 4;
         public const int Fatal = 5;
+        public const int InvalidArguments = 6;
     }
 }
