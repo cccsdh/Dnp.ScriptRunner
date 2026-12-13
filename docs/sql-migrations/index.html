@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SQL Database Migrations for .NET with a Journal – Dnp.ScriptRunner</title>
+  <meta name="description" content="Run plain .sql migration scripts on every deploy and only apply the new ones. Dnp.ScriptRunner keeps a journal table with a checksum per script, for PostgreSQL, SQL Server, MySQL, Oracle, DB2 and SQLite, from the command line, CI/CD or your .NET app.">
+  <meta name="author" content="S. Doug Hunt">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://cccsdh.github.io/Dnp.ScriptRunner/sql-migrations/">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#0d0f12">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ScriptRunner">
+  <meta property="og:url" content="https://cccsdh.github.io/Dnp.ScriptRunner/sql-migrations/">
+  <meta property="og:title" content="SQL Database Migrations for .NET with a Journal">
+  <meta property="og:description" content="Run a folder of plain .sql scripts on every deploy; a journal table with a checksum per script makes sure each one is applied exactly once. PostgreSQL, SQL Server, MySQL, Oracle, DB2 and SQLite.">
+  <meta property="og:image" content="https://cccsdh.github.io/Dnp.ScriptRunner/images/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="SQL Database Migrations for .NET with a Journal">
+  <meta name="twitter:description" content="Apply only new .sql scripts on every deploy, with a checksummed journal table. Six databases, CLI, CI/CD or .NET library. Free and open source.">
+  <meta name="twitter:image" content="https://cccsdh.github.io/Dnp.ScriptRunner/images/og-image.png">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "SQL database migrations for .NET with a journal",
+    "description": "How to run a folder of plain .sql migration scripts on every deploy with Dnp.ScriptRunner, applying only new scripts by recording each applied script and its checksum in a journal table.",
+    "url": "https://cccsdh.github.io/Dnp.ScriptRunner/sql-migrations/",
+    "image": "https://cccsdh.github.io/Dnp.ScriptRunner/images/og-image.png",
+    "dateModified": "2026-12-13",
+    "proficiencyLevel": "Beginner",
+    "author": { "@type": "Person", "name": "S. Doug Hunt" },
+    "publisher": { "@type": "Organization", "name": "Doughnuts Publishing" },
+    "about": { "@type": "SoftwareApplication", "name": "Dnp.ScriptRunner", "url": "https://cccsdh.github.io/Dnp.ScriptRunner/" }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "ScriptRunner", "item": "https://cccsdh.github.io/Dnp.ScriptRunner/" },
+      { "@type": "ListItem", "position": 2, "name": "SQL migrations", "item": "https://cccsdh.github.io/Dnp.ScriptRunner/sql-migrations/" }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "How do I run only the new SQL migration scripts on each deploy?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Run the whole scripts folder with Dnp.ScriptRunner and the --journal option. Each .sql file that succeeds is recorded, with a SHA-256 checksum of its contents, in a journal table in the target database. Later runs skip every recorded file, so only scripts added since the last deploy execute." }
+      },
+      {
+        "@type": "Question",
+        "name": "What happens if I edit a migration script that was already applied?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Its checksum no longer matches the journal, so the run fails and stops before running anything else, because the database and the scripts no longer agree. Write a new script for the change instead. To skip changed scripts with a warning, pass --journal-mismatch warn. Changing only line endings (CRLF or LF) does not count as a change." }
+      },
+      {
+        "@type": "Question",
+        "name": "What happens when a migration script fails?",
+        "acceptedAnswer": { "@type": "Answer", "text": "The file is not recorded in the journal, so it runs again next time. With --transaction-per-file the file's statements are also rolled back, so the next run starts clean. PostgreSQL, SQL Server, SQLite and DB2 can roll back DDL; MySQL and Oracle commit CREATE, ALTER and DROP implicitly, so write scripts for those databases so they can safely run again." }
+      },
+      {
+        "@type": "Question",
+        "name": "Does Dnp.ScriptRunner support down migrations or rollback scripts?",
+        "acceptedAnswer": { "@type": "Answer", "text": "No. Migrations are forward-only: to undo a change, add a new script that reverses it. This keeps every environment's history the same as the scripts folder." }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I run the same migrations against different environments?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Use one scripts folder, pass the connection string per environment (for example through the SCRIPTRUNNER_CONNECTION environment variable), and put environment-specific values in $(Name) tokens that you fill with --var Name=Value. Each database keeps its own journal." }
+      }
+    ]
+  }
+  </script>
+
+  <link rel="stylesheet" href="../site.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="../">&gt;_ Script<span>Runner</span></a>
+    <nav>
+      <a class="opt" href="../#features">Features</a>
+      <a class="opt" href="../#quick-start">Quick start</a>
+      <a class="opt" href="../#library">.NET library</a>
+      <a class="opt" href="#how-it-works">How it works</a>
+      <a class="opt" href="#ci">CI/CD</a>
+      <a class="opt" href="#faq">FAQ</a>
+      <a href="https://github.com/cccsdh/Dnp.ScriptRunner">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="hero">
+    <div class="wrap">
+      <span class="eyebrow"><a href="../">ScriptRunner</a> &rsaquo; SQL migrations</span>
+      <h1>SQL database migrations<br><span class="hl">with a journal.</span></h1>
+      <p class="lede">Keep your schema changes as plain <code>.sql</code> files, run the whole folder on every deploy, and let ScriptRunner apply only the scripts this database hasn't seen yet. It works the same way for <strong>PostgreSQL, SQL Server, MySQL, Oracle, DB2 and SQLite</strong>, from the command line, a CI/CD pipeline or your own .NET application.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/cccsdh/Dnp.ScriptRunner/releases/latest">Download ScriptRunner</a>
+        <a class="btn" href="#how-it-works">How it works</a>
+      </div>
+    </div>
+  </div>
+
+  <section id="how-it-works" class="alt">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>How the migration journal works</h2>
+        <p>The journal is a table in the target database that lists every script already applied to it.</p>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <h3>1. Keep migrations as numbered .sql files</h3>
+          <p>One change per file, named so that sorting by name gives the order to apply them. Scripts are ordinary SQL for your database; separate batches with <code>GO</code> lines if needed.</p>
+          <div class="code"><button class="copy" type="button">Copy</button><pre><code>sql/
+  001_create_customers.sql
+  002_create_orders.sql
+  003_add_orders_status.sql
+  004_seed_order_statuses.sql</code></pre></div>
+        </div>
+        <div class="step">
+          <h3>2. Run the folder with <code>--journal</code></h3>
+          <p>On the first run every script executes. Each file whose statements all succeed is recorded in the journal, <code>ScriptRunnerJournal</code> by default, which is created if it doesn't exist.</p>
+          <div class="code"><button class="copy" type="button">Copy</button><pre><code>Dnp.ScriptRunner <span class="k">-p</span> PostgreSQL <span class="k">-c</span> <span class="s">"Host=db;Database=app;Username=deploy;Password=..."</span> <span class="k">-d</span> ./sql <span class="k">--journal</span></code></pre></div>
+        </div>
+        <div class="step">
+          <h3>3. Run it again: applied scripts are skipped</h3>
+          <p>Add <code>005_add_invoice_table.sql</code> and run the same command. Only the new file executes:</p>
+          <div class="code"><pre><code><span class="c">Skipping 001_create_customers.sql: already applied.</span>
+<span class="c">Skipping 002_create_orders.sql: already applied.</span>
+<span class="c">Skipping 003_add_orders_status.sql: already applied.</span>
+<span class="c">Skipping 004_seed_order_statuses.sql: already applied.</span>
+Executing SQL file: 005_add_invoice_table.sql
+ OK Statement 1/1
+All selected scripts processed. 1 statement(s) succeeded, 0 failed, 4 file(s) skipped (already applied) in 0.3s.</code></pre></div>
+        </div>
+        <div class="step">
+          <h3>4. Edited an applied script? The run stops</h3>
+          <p>The journal stores a SHA-256 checksum of each script. If an applied script has changed, the database no longer matches the scripts, so ScriptRunner reports it and stops before running anything else. Put the change in a new script instead. Line-ending differences (CRLF or LF) don't count as changes, so checkouts on Windows and Linux agree. Use <code>--journal-mismatch warn</code> to skip changed scripts with a warning instead.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="ci">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Run migrations in CI/CD</h2>
+        <p>Because the journal makes the run repeatable, the deploy step can apply the whole folder every time.</p>
+      </div>
+      <div class="split">
+        <div>
+          <h3 style="margin-top:0">GitHub Actions</h3>
+          <div class="code"><button class="copy" type="button">Copy</button><pre><code>- uses: actions/setup-dotnet@v4
+  with:
+    dotnet-version: 10.0.x
+
+- name: Download ScriptRunner
+  env:
+    GH_TOKEN: ${{ github.token }}
+  run: |
+    gh release download --repo cccsdh/Dnp.ScriptRunner \
+      --pattern 'ScriptRunner-linux-x64-*.tar.gz' --output sr.tar.gz
+    mkdir sr &amp;&amp; tar -xzf sr.tar.gz -C sr
+
+- name: Apply database migrations
+  env:
+    SCRIPTRUNNER_CONNECTION: ${{ secrets.DB_CONNECTION }}
+  run: |
+    ./sr/Dnp.ScriptRunner -p PostgreSQL -d ./sql \
+      --journal --transaction-per-file \
+      --var Env=production -o json &gt; migration-result.json</code></pre></div>
+        </div>
+        <div>
+          <ul class="check" style="margin-top:0">
+            <li>The connection string comes from a secret through <code>SCRIPTRUNNER_CONNECTION</code>, so it never appears on the command line or in logs</li>
+            <li><code>--transaction-per-file</code> rolls back a script that fails, and a failed script is never journaled, so the next run retries it cleanly</li>
+            <li><code>$(Env)</code> in a script becomes <code>production</code>; use the same folder for every environment</li>
+            <li>The exit code is non-zero on any failure, so the job fails; <code>-o json</code> leaves a summary with every failure and its database error code</li>
+            <li>Preview a deploy with <code>--journal --dry-run</code>: it lists the scripts that would run without changing the database</li>
+          </ul>
+          <p style="margin-top:16px;color:var(--muted);font-size:15px">Any CI system that can run a shell command works the same way: download a release, set <code>SCRIPTRUNNER_CONNECTION</code>, and run the command.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="dotnet" class="alt">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Migrate from your .NET application at startup</h2>
+        <p>The same engine is a library, <code>Dnp.ScriptRunner.Core</code>. Ship the scripts with your app and apply them before it starts serving.</p>
+      </div>
+      <div class="code"><button class="copy" type="button">Copy</button><pre><code><span class="k">using</span> Dnp.ScriptRunner;
+
+<span class="k">var</span> result = <span class="k">await</span> SqlScriptRunner.RunAsync(
+    <span class="k">new</span> ScriptRunOptions(DatabaseProvider.SqlServer, connectionString)
+    {
+        ScriptDirectory = Path.Combine(AppContext.BaseDirectory, <span class="s">"migrations"</span>),
+        JournalTable = <span class="s">"ScriptRunnerJournal"</span>,
+        TransactionPerFile = <span class="k">true</span>,
+        Variables = <span class="k">new</span> Dictionary&lt;<span class="k">string</span>, <span class="k">string</span>&gt; { [<span class="s">"Schema"</span>] = <span class="s">"app"</span> },
+        OnEvent = e =&gt; logger.LogInformation(<span class="s">"{Message}"</span>, e.Message)
+    });
+
+<span class="k">if</span> (!result.Success)
+    <span class="k">throw new</span> InvalidOperationException(
+        <span class="s">$"Migration failed: {result.Failures[0].FilePath}: {result.Failures[0].Error}"</span>);
+
+<span class="c">// result.ExecutedFiles: applied now; result.SkippedFiles: applied earlier</span></code></pre></div>
+      <p style="margin-top:12px;color:var(--muted);font-size:15px">Install from NuGet with <code>dotnet add package Dnp.ScriptRunner.Core</code>. The full option list is in the <a href="https://github.com/cccsdh/Dnp.ScriptRunner/blob/main/ScriptRunner.Core/README.md">library README</a>.</p>
+    </div>
+  </section>
+
+  <section id="details">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Journal and transaction details</h2>
+        <p>What is stored, and what each database can roll back.</p>
+      </div>
+      <div class="split">
+        <div>
+          <h3 style="margin-top:0">The journal table</h3>
+          <ul class="args">
+            <li><code>ScriptName</code>: the script's path relative to the scripts folder, with <code>/</code> separators, such as <code>001_create_customers.sql</code> or <code>2026/q4/010_audit.sql</code>. Keep the folder the same between runs.</li>
+            <li><code>Checksum</code>: SHA-256 of the script text, with line endings normalized.</li>
+            <li><code>AppliedAt</code>: when it was applied, in UTC.</li>
+          </ul>
+          <p style="margin-top:12px;color:var(--muted);font-size:15px">Choose another name with <code>--journal-table</code>, optionally schema-qualified, such as <code>ops.Migrations</code>. To force a script to run again, delete its row.</p>
+        </div>
+        <div>
+          <h3 style="margin-top:0">Rolling back a failed file</h3>
+          <p style="margin:0 0 12px;color:var(--muted);font-size:15px">With <code>--transaction-per-file</code>, the journal row is written in the same transaction as the script, so a file is either fully applied and recorded or not at all, where the database allows it.</p>
+          <div class="table-wrap" style="margin-top:0">
+            <table style="min-width:0">
+              <thead><tr><th>Database</th><th>Can roll back CREATE / ALTER / DROP?</th></tr></thead>
+              <tbody>
+                <tr><td>PostgreSQL</td><td>Yes</td></tr>
+                <tr><td>SQL Server</td><td>Yes</td></tr>
+                <tr><td>SQLite</td><td>Yes</td></tr>
+                <tr><td>DB2</td><td>Yes</td></tr>
+                <tr><td>MySQL</td><td>No: DDL commits implicitly. Data changes still roll back.</td></tr>
+                <tr><td>Oracle</td><td>No: DDL commits implicitly. Data changes still roll back.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="note">
+        <strong>Coming from DbUp or Flyway?</strong> The model will be familiar: like DbUp's <code>SchemaVersions</code> table or Flyway's <code>flyway_schema_history</code>, the journal records which scripts a database has already run. ScriptRunner runs plain <code>.sql</code> files in file-name order (or the order of a <code>.txt</code> script list), checks each applied script's checksum, and works the same from a CLI, a pipeline or a .NET library.
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="alt">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>SQL migration questions</h2>
+      </div>
+      <div class="faq">
+        <details>
+          <summary><h3>How do I run only the new SQL migration scripts on each deploy?</h3></summary>
+          <p>Run the whole scripts folder with the <code>--journal</code> option. Each <code>.sql</code> file that succeeds is recorded, with a SHA-256 checksum of its contents, in a journal table in the target database. Later runs skip every recorded file, so only scripts added since the last deploy execute.</p>
+        </details>
+        <details>
+          <summary><h3>What happens if I edit a migration script that was already applied?</h3></summary>
+          <p>Its checksum no longer matches the journal, so the run fails and stops before running anything else, because the database and the scripts no longer agree. Write a new script for the change instead. To skip changed scripts with a warning, pass <code>--journal-mismatch warn</code>. Changing only line endings (CRLF or LF) does not count as a change.</p>
+        </details>
+        <details>
+          <summary><h3>What happens when a migration script fails?</h3></summary>
+          <p>The file is not recorded in the journal, so it runs again next time. With <code>--transaction-per-file</code> the file's statements are also rolled back, so the next run starts clean. PostgreSQL, SQL Server, SQLite and DB2 can roll back DDL; MySQL and Oracle commit <code>CREATE</code>, <code>ALTER</code> and <code>DROP</code> implicitly, so write scripts for those databases so they can safely run again.</p>
+        </details>
+        <details>
+          <summary><h3>Does it support down migrations or rollback scripts?</h3></summary>
+          <p>No. Migrations are forward-only: to undo a change, add a new script that reverses it. This keeps every environment's history the same as the scripts folder.</p>
+        </details>
+        <details>
+          <summary><h3>How do I run the same migrations against different environments?</h3></summary>
+          <p>Use one scripts folder, pass the connection string per environment (for example through the <code>SCRIPTRUNNER_CONNECTION</code> environment variable), and put environment-specific values in <code>$(Name)</code> tokens that you fill with <code>--var Name=Value</code>. Each database keeps its own journal.</p>
+        </details>
+      </div>
+      <p style="margin-top:32px">More about ScriptRunner: the <a href="../#quick-start">full command-line option list</a>, the <a href="../#library">.NET library</a>, and <a href="../#schema">generating a schema create script</a> from an existing database.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>&copy; 2026 Doughnuts Publishing &middot; Released under the <a href="https://github.com/cccsdh/Dnp.ScriptRunner/blob/main/LICENSE">MIT License</a></span>
+    <nav>
+      <a href="../">ScriptRunner home</a>
+      <a href="https://github.com/cccsdh/Dnp.ScriptRunner">Source</a>
+      <a href="https://github.com/cccsdh/Dnp.ScriptRunner/releases">Releases</a>
+      <a href="https://github.com/cccsdh/Dnp.ScriptRunner/blob/main/USER_GUIDE.md">User Guide</a>
+      <button class="theme-toggle" type="button" id="theme-toggle">Toggle theme</button>
+    </nav>
+  </div>
+</footer>
+
+<script src="../site.js"></script>
+</body>
+</html>
