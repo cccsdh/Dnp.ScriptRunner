@@ -65,7 +65,10 @@ jobs:
           if [ -n "$existing" ]; then
             version="${existing#v}"
           else
-            latest=$(gh api "$releases" --jq '[.[] | select((.draft or .prerelease) | not)] | sort_by(.created_at) | last | .tag_name // empty')
+            # Highest version number, not the newest by date: a release's created_at is its commit's date, so
+            # releases for merges made minutes apart can sort out of order.
+            latest=$(gh api "$releases" --paginate --jq '.[] | select((.draft or .prerelease) | not) | .tag_name' \
+              | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1 || true)
             if [ -z "$latest" ]; then
               version="1.0.00"
             else
@@ -158,8 +161,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq '[.[] | select((.draft or .prerelease) | not)] | sort_by(.created_at) | reverse | .[5:] | .[].tag_name' \
+          # Keeps the five highest version numbers (created_at is the commit date, so it can sort out of order)
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1.2,1n -k2,2n -k3,3n | head -n -5 \
             | while read -r tag; do
                 gh release delete "$tag" --cleanup-tag --yes || true
               done
