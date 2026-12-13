@@ -215,22 +215,45 @@ GO
 
 ## 5. Non-interactive (CLI) mode
 
-Running ScriptRunner with three or more arguments (database type, connection string, scripts directory, then optionally the files to run) skips every prompt above, so it can be started by CI/CD pipelines, scheduled tasks or any other program:
+Running ScriptRunner with command-line options skips every prompt above, so it can be started by CI/CD pipelines, scheduled tasks or any other program:
 
 ```bash
 # Every .sql/.txt file in the folder, in name order
-./ScriptRunner/bin/Release/net10.0/win-x64/Dnp.ScriptRunner.exe PostgreSQL "Host=localhost;Username=app;Password=pass;Database=mydb" "C:\scripts"
+Dnp.ScriptRunner.exe --provider PostgreSQL --connection "Host=localhost;Username=app;Password=pass;Database=mydb" --dir "C:\scripts"
 
 # Only the named files, in the order given
-./ScriptRunner/bin/Release/net10.0/win-x64/Dnp.ScriptRunner.exe PostgreSQL "Host=localhost;Username=app;Password=pass;Database=mydb" "C:\scripts" 001_create_tables.sql 004_add_indexes.sql
+Dnp.ScriptRunner.exe -p PostgreSQL -c "Host=localhost;Username=app;Password=pass;Database=mydb" -d "C:\scripts" 001_create_tables.sql 004_add_indexes.sql
+
+# The original positional form still works
+Dnp.ScriptRunner.exe PostgreSQL "Host=localhost;Username=app;Password=pass;Database=mydb" "C:\scripts"
 ```
 
 In CLI mode:
 
 - No file-selection, error or "open the results" prompts are shown, so the process never waits for input.
-- The run stops at the first failed statement.
-- The run log is still written to the scripts directory.
-- The exit code tells the caller what happened: `0` success, `1` statement failure or cancellation, `2` unknown database type, `3` scripts directory not found, `5` fatal error (such as a connection failure).
+- The run stops at the first failed statement, unless you pass `--on-error continue` or `--on-error skip-file`.
+- The connection string can come from the `SCRIPTRUNNER_CONNECTION` environment variable instead of `--connection`, which keeps passwords out of process listings and shell history. It is never saved to the settings file unless you pass `--save`.
+- The run log is written to the scripts directory, or to `--log-dir`.
+- The exit code tells the caller what happened: `0` success, `1` statement failure, a changed journaled script, or cancellation, `2` unknown database type, `3` scripts directory not found, `5` fatal error (such as a connection failure), `6` invalid arguments.
+
+### Running the same deploy repeatedly: `--journal`
+
+With `--journal`, ScriptRunner keeps a table (`ScriptRunnerJournal` by default; `--journal-table` to rename it) listing every `.sql` file it has applied, with a SHA-256 checksum of its contents. On the next run, files already in the journal are skipped, so a pipeline can run the whole folder every time and only new scripts execute.
+
+- A file is recorded only when all its statements succeed.
+- If a recorded file's contents have changed, the run fails and stops, because the database and the scripts no longer agree. Pass `--journal-mismatch warn` to skip such files with a warning instead. A change of line endings only (CRLF/LF) is not a change.
+- Files are keyed by their path relative to the scripts directory, so keep that directory the same between runs.
+
+### Other options
+
+- `--transaction-per-file`: each `.sql` file runs in a transaction, which is rolled back if any statement in the file fails (or the run is cancelled). With `--journal`, the journal row is written in the same transaction. MySQL and Oracle commit DDL implicitly, so on those databases `CREATE`/`ALTER`/`DROP` statements cannot be rolled back. On PostgreSQL, statements after a failure inside the transaction also fail, so combine it with the default `--on-error stop`.
+- `--var Name=Value` (repeatable): replaces `$(Name)` tokens in scripts, sqlcmd style. Names not given with `--var` are looked up in environment variables. An unknown name fails the statement. Substitution only happens when at least one `--var` is given, so scripts that happen to contain `$(` are unaffected otherwise.
+- `--dry-run`: lists the files and the statements that would run, with variables and embedded files resolved, without executing anything. It doesn't connect to the database unless `--journal` is also given (to find out which files would be skipped).
+- `--separator semicolon`: also splits scripts on `;` (outside strings, comments, `$$` bodies and `BEGIN…END` blocks), for drivers that accept one statement per command. `--separator oracle-slash` follows SQL*Plus conventions: a line containing only `/` ends a PL/SQL block, and plain statements are split on `;` with the semicolon removed.
+- `--timeout <seconds>`: per-statement timeout (default 1800; `0` means no limit).
+- `-o json`: prints a JSON summary (status, counts, executed/skipped/rolled-back files, failures with provider error codes, log path) on stdout. All other console output goes to stderr.
+
+Run `Dnp.ScriptRunner --help` for the full list.
 
 Schema generation is only offered interactively; from code, use `SqlScriptRunner.GenerateSchemaScript` (see below).
 
@@ -264,7 +287,18 @@ string ddl = SqlScriptRunner.GenerateSchemaScript(DatabaseProvider.SqlServer, co
 
 ## Tips
 
+- A `.txt` script list can document itself: lines starting with `#` or `--` are comments, and so is anything after `#` or `--` that follows a space on a script line. For example:
+
+  ```
+  # Release 2026.12 - order history. Owner: platform team.
+  001_create_tables.sql     # new Orders and OrderLines tables
+  >> reference/lookups.txt  -- seed data
+  ```
+
+  A file name that itself contains `#` or `--` (such as `issue#42.sql`) still works, because only a `#` or `--` after whitespace starts a comment.
+
 - Answering **No** to "Generate a schema create script?" is the default (just press Enter) — existing behavior is unchanged if you never opt in.
-- A saved connection string, scripts directory, or schema-output directory only needs to be typed once; ScriptRunner remembers it per database type in `script-runner-settings.json` next to the executable.
+- A saved connection string, scripts directory, or schema-output directory only needs to be typed once; ScriptRunner remembers it per database type in `script-runner-settings.json` in your user settings folder (`%APPDATA%\ScriptRunner` on Windows, `~/.config/ScriptRunner` on Linux). A settings file next to the executable, where older versions kept it, is still read if no user file exists yet. Set `"LogDirectory"` in that file to write run logs somewhere other than the scripts directory.
+- If a file named in an embedded file tag (`<DnPJson>`, `<DnPXml>`, `<DnPTxt>`) is missing or isn't valid JSON/XML, that statement fails like any other database error, so you choose Continue, Skip File or Stop. Older versions silently inserted an empty value instead.
 - If a particular database object (a view, function, procedure, or trigger) can't be scripted — for example, due to a permissions issue — the generated file contains a `-- Failed to generate DDL for ...` comment in its place instead of stopping the whole run.
 - Data scripting is best suited to small-to-medium reference/lookup tables. Large transactional tables will produce a correspondingly large `.sql` file, and rows are written in schema order rather than foreign-key dependency order.

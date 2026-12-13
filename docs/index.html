@@ -57,9 +57,11 @@
       "Run one-off or batched SQL scripts",
       "Supports PostgreSQL, SQL Server, MySQL, Oracle, DB2 and SQLite",
       "Interactive console UI with saved connections and script folders",
-      "Non-interactive command-line mode with exit codes for CI/CD pipelines",
+      "Non-interactive command-line mode with named options, exit codes and a JSON summary for CI/CD pipelines",
+      "Migration journal that records applied scripts with a checksum and skips them on later runs",
+      "Optional transaction per script file, $(Variable) substitution, dry run and per-statement timeout",
       "Embeddable .NET library (Dnp.ScriptRunner.Core) to run SQL scripts from your own code",
-      "Script lists, GO batch separators and embedded JSON/XML/text files",
+      "Script lists with comments, GO batch separators and embedded JSON/XML/text files",
       "Timestamped run logs",
       "Generate schema create scripts (DDL) from a live database",
       "Optional INSERT statements for existing table data"
@@ -89,7 +91,15 @@
       "name": "How do I run SQL scripts from the command line?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Pass the database type, the connection string and the scripts directory, optionally followed by specific files, for example Dnp.ScriptRunner.exe PostgreSQL \"Host=localhost;Database=mydb;...\" \"C:\\scripts\" on Windows, or ./Dnp.ScriptRunner PostgreSQL \"Host=localhost;Database=mydb;...\" \"/home/me/scripts\" on Linux. ScriptRunner runs without any prompts, stops at the first failed statement and returns a non-zero exit code on failure, which makes it suitable for CI/CD pipelines and for other programs that start it as a process."
+        "text": "Pass the provider, connection string and scripts folder as options, optionally followed by specific files, for example Dnp.ScriptRunner --provider PostgreSQL --connection \"Host=localhost;Database=mydb;...\" --dir /home/me/scripts. The connection string can come from the SCRIPTRUNNER_CONNECTION environment variable instead. ScriptRunner runs without any prompts, stops at the first failed statement (or continues, with --on-error continue) and returns a non-zero exit code on failure; --output json prints a machine-readable summary. The original positional form, Dnp.ScriptRunner PostgreSQL \"<connection>\" \"<folder>\", still works."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can ScriptRunner skip scripts that were already applied?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. With --journal (or JournalTable in the .NET library), ScriptRunner records each .sql file it applies, with a SHA-256 checksum, in a table in the target database, and skips recorded files on later runs, so a deployment can run the whole folder every time. A script edited after it was applied fails the run by default. Combine it with --transaction-per-file so a failed file is rolled back and not recorded."
       }
     },
     {
@@ -137,7 +147,7 @@
       "name": "What types of script files can it run?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "ScriptRunner runs .sql files (with optional GO batch separators) and .txt script lists that name other scripts or nest further lists with >>. Statements can embed JSON, XML or text files with <DnPJson>, <DnPXml> and <DnPTxt> tags. From the .NET library you can also run inline SQL strings."
+        "text": "ScriptRunner runs .sql files (with optional GO batch separators, or ; and Oracle / separators) and .txt script lists that name other scripts, nest further lists with >>, and document themselves with # or -- comments. Statements can use $(Variable) tokens and embed JSON, XML or text files with <DnPJson>, <DnPXml> and <DnPTxt> tags. From the .NET library you can also run inline SQL strings."
       }
     },
     {
@@ -454,7 +464,7 @@
         <div class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg></div>
           <h3>One-off or batched runs</h3>
-          <p>Pick a scripts folder, choose the files you want, and run them in order. Use <code>.sql</code> files with <code>GO</code> batches, or <code>.txt</code> script lists that nest other lists.</p>
+          <p>Pick a scripts folder, choose the files you want, and run them in order. Use <code>.sql</code> files with <code>GO</code> batches, or <code>.txt</code> script lists that nest other lists and document the release with <code>#</code> comments.</p>
         </div>
         <div class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></div>
@@ -464,7 +474,12 @@
         <div class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div>
           <h3>CI/CD ready command line</h3>
-          <p>Pass the database type, connection string and folder (plus optional file names) to run with no prompts. Exit codes report success or failure to your pipeline.</p>
+          <p>Named options, a connection string from the environment, exit codes and a <code>--output json</code> summary for your pipeline. Preview a deploy with <code>--dry-run</code>.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+          <h3>Safe to run on every deploy</h3>
+          <p>The <code>--journal</code> option records each applied script with a checksum and skips it next time. Add <code>--transaction-per-file</code> to roll back a file that fails.</p>
         </div>
         <div class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></div>
@@ -484,7 +499,7 @@
         <div class="card">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div>
           <h3>Remembers your settings</h3>
-          <p>Connection strings and script folders are saved, so the next run is a couple of keypresses.</p>
+          <p>In the interactive mode, connection strings and script folders are saved to your user profile, so the next run is a couple of keypresses.</p>
         </div>
       </div>
 
@@ -520,19 +535,45 @@ dotnet build --configuration Release</code></pre></div>
         </div>
         <div class="step">
           <h3>3. Or run non-interactively from the command line</h3>
-          <p>Supply the database type, connection string and scripts directory, optionally followed by the files to run. ScriptRunner never prompts, so CI/CD pipelines, scheduled jobs and other programs can start it as a process.</p>
-          <div class="code"><button class="copy" type="button">Copy</button><pre><code><span class="c"># &lt;DatabaseType&gt; "&lt;ConnectionString&gt;" "&lt;ScriptsDirectory&gt;" [file ...]</span>
-<span class="c"># Windows</span>
-dotnet run --project ./ScriptRunner/Dnp.ScriptRunner.csproj -- <span class="k">PostgreSQL</span> <span class="s">"Host=localhost;Username=app;Password=pass;Database=mydb"</span> <span class="s">"C:\scripts"</span>
-<span class="c"># Linux</span>
-dotnet run --project ./ScriptRunner/Dnp.ScriptRunner.csproj -- <span class="k">PostgreSQL</span> <span class="s">"Host=localhost;Username=app;Password=pass;Database=mydb"</span> <span class="s">"/home/me/scripts"</span> 01_schema.sql release.txt</code></pre></div>
-          <ul class="args">
-            <li><code>DatabaseType</code>: one of <code>PostgreSQL</code>, <code>SqlServer</code>, <code>Sqlite</code>, <code>MySQL</code>, <code>Oracle</code>, <code>DB2</code></li>
-            <li><code>ConnectionString</code>: the full connection string for the provider (quote it if it contains spaces)</li>
-            <li><code>ScriptsDirectory</code>: full path to the folder of <code>.sql</code> and <code>.txt</code> scripts</li>
-            <li><code>file ...</code> (optional): specific scripts to run, in order. Without them, every script in the folder runs in name order.</li>
-          </ul>
-          <p style="margin-top:12px">The run stops at the first failed statement and exits with <code>0</code> on success, <code>1</code> on a failed statement, <code>2</code> for an unknown database type, <code>3</code> if the folder is missing and <code>5</code> on a fatal error such as a connection failure. The connection string and scripts directory are saved to Settings if they aren't already there.</p>
+          <p>Pass the provider, connection and scripts folder as options, optionally followed by the files to run. ScriptRunner never prompts, so CI/CD pipelines, scheduled jobs and other programs can start it as a process.</p>
+          <div class="code"><button class="copy" type="button">Copy</button><pre><code><span class="c"># Run every script in the folder, in name order</span>
+Dnp.ScriptRunner <span class="k">--provider</span> PostgreSQL <span class="k">--connection</span> <span class="s">"Host=localhost;Username=app;Password=pass;Database=mydb"</span> <span class="k">--dir</span> <span class="s">/home/me/scripts</span>
+
+<span class="c"># Deploy step: connection from the environment, skip scripts already applied,</span>
+<span class="c"># roll back a failed file, JSON summary for the pipeline</span>
+<span class="k">export</span> SCRIPTRUNNER_CONNECTION=<span class="s">"Server=db;Database=app;User Id=deploy;Password=$DB_PASSWORD"</span>
+Dnp.ScriptRunner <span class="k">-p</span> SqlServer <span class="k">-d</span> ./sql <span class="k">--journal --transaction-per-file --var</span> Env=prod <span class="k">-o</span> json
+
+<span class="c"># Preview what would run, without touching the database</span>
+Dnp.ScriptRunner <span class="k">-p</span> Sqlite <span class="k">-c</span> <span class="s">"Data Source=app.db"</span> <span class="k">-d</span> ./sql <span class="k">--dry-run</span></code></pre></div>
+          <div class="table-wrap" style="margin-top:16px">
+            <table>
+              <thead>
+                <tr><th>Option</th><th>Meaning</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>-p</code>, <code>--provider</code></td><td><code>PostgreSQL</code>, <code>SqlServer</code>, <code>Sqlite</code>, <code>MySQL</code>, <code>Oracle</code> or <code>DB2</code> (case-insensitive)</td></tr>
+                <tr><td><code>-c</code>, <code>--connection</code></td><td>Connection string. If omitted, read from the <code>SCRIPTRUNNER_CONNECTION</code> environment variable, which keeps passwords off the command line</td></tr>
+                <tr><td><code>-d</code>, <code>--dir</code></td><td>Scripts folder. With no files named, every <code>.sql</code>/<code>.txt</code> file in it runs in name order</td></tr>
+                <tr><td><code>file ...</code></td><td>Specific <code>.sql</code> scripts and <code>.txt</code> script lists to run, in order, relative to the folder or absolute</td></tr>
+                <tr><td><code>--on-error</code></td><td><code>stop</code> (default), <code>continue</code> or <code>skip-file</code> when a statement fails</td></tr>
+                <tr><td><code>--journal</code></td><td>Record each applied <code>.sql</code> file with a SHA-256 checksum in a table, and skip it on later runs</td></tr>
+                <tr><td><code>--journal-table</code></td><td>Journal table name, optionally <code>schema.table</code> (default <code>ScriptRunnerJournal</code>, created if missing)</td></tr>
+                <tr><td><code>--journal-mismatch</code></td><td>When an applied script has since changed: <code>fail</code> the run (default) or <code>warn</code> and skip it</td></tr>
+                <tr><td><code>--transaction-per-file</code></td><td>Run each file in a transaction; roll it back if any statement fails. MySQL and Oracle commit DDL implicitly, so it can't be rolled back there</td></tr>
+                <tr><td><code>--var Name=Value</code></td><td>Replace <code>$(Name)</code> in scripts (repeatable). Other names fall back to environment variables</td></tr>
+                <tr><td><code>--dry-run</code></td><td>Show the statements that would run, with variables and embedded files resolved, without executing them</td></tr>
+                <tr><td><code>--separator</code></td><td><code>go</code> (default: <code>GO</code> lines only), <code>semicolon</code>, or <code>oracle-slash</code> (SQL*Plus <code>/</code> blocks)</td></tr>
+                <tr><td><code>--timeout</code></td><td>Seconds per statement (default 1800, <code>0</code> = no limit)</td></tr>
+                <tr><td><code>--log-dir</code></td><td>Folder for the run log (default: the scripts folder)</td></tr>
+                <tr><td><code>-o</code>, <code>--output json</code></td><td>Print a machine-readable summary on stdout; progress goes to stderr</td></tr>
+                <tr><td><code>--save</code></td><td>Save the connection and folder for the interactive mode (never done unless asked)</td></tr>
+                <tr><td><code>--workflow-upsert</code></td><td>Treat <code>INSERT INTO Workflows</code> statements that use an embedded file as an upsert on <code>Name</code></td></tr>
+                <tr><td><code>-h</code>, <code>--help</code></td><td>Show every option</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p style="margin-top:12px">Exit codes: <code>0</code> success, <code>1</code> a failed statement, a changed journaled script or cancellation, <code>2</code> unknown database type, <code>3</code> folder not found, <code>5</code> fatal error such as a connection failure, <code>6</code> invalid arguments. The original positional form, <code>Dnp.ScriptRunner PostgreSQL "&lt;connection&gt;" "&lt;folder&gt;" [file ...]</code>, still works and accepts the options above.</p>
         </div>
       </div>
     </div>
@@ -552,6 +593,8 @@ dotnet run --project ./ScriptRunner/Dnp.ScriptRunner.csproj -- <span class="k">P
     <span class="k">new</span> ScriptRunOptions(DatabaseProvider.PostgreSQL, connectionString)
     {
         ScriptDirectory = <span class="s">"/srv/app/sql"</span>,
+        JournalTable = <span class="s">"ScriptRunnerJournal"</span>,  <span class="c">// skip scripts already applied</span>
+        TransactionPerFile = <span class="k">true</span>,
         OnError = failed =&gt; ScriptErrorAction.Stop,
         OnEvent = e =&gt; logger.LogInformation(e.Message)
     });
@@ -571,7 +614,8 @@ dotnet run --project ./ScriptRunner/Dnp.ScriptRunner.csproj -- <span class="k">P
             <li>Decide what happens on each failure: continue, skip the file or stop</li>
             <li>Progress events and an optional <code>TextWriter</code> run log</li>
             <li>A result object with counts, timings and every failed statement's SQL and error</li>
-            <li>Cancellation with a standard <code>CancellationToken</code></li>
+            <li>A migration journal, a transaction per file, <code>$(Variable)</code> substitution and a dry run</li>
+            <li>Cancellation with a standard <code>CancellationToken</code>, which also interrupts a running statement</li>
             <li>Never prompts, and never writes files you didn't ask for</li>
           </ul>
           <div class="code" style="margin-top:20px"><button class="copy" type="button">Copy</button><pre><code><span class="c"># Reference from source, or pack as a NuGet package</span>
@@ -663,7 +707,11 @@ dotnet pack ScriptRunner.Core -c Release -o ./nupkg</code></pre></div>
       <div class="faq">
         <details>
           <summary><h3>How do I run SQL scripts from the command line?</h3></summary>
-          <p>Pass the database type, the connection string and the scripts directory, optionally followed by specific files, for example <code>Dnp.ScriptRunner.exe PostgreSQL "Host=localhost;Database=mydb;..." "C:\scripts"</code> on Windows, or <code>./Dnp.ScriptRunner PostgreSQL "Host=localhost;Database=mydb;..." "/home/me/scripts"</code> on Linux. ScriptRunner runs without any prompts, stops at the first failed statement and returns a non-zero exit code on failure, which makes it suitable for CI/CD pipelines and for other programs that start it as a process.</p>
+          <p>Pass the provider, connection string and scripts folder as options, optionally followed by specific files, for example <code>Dnp.ScriptRunner --provider PostgreSQL --connection "Host=localhost;Database=mydb;..." --dir /home/me/scripts</code>. The connection string can come from the <code>SCRIPTRUNNER_CONNECTION</code> environment variable instead. ScriptRunner runs without any prompts, stops at the first failed statement (or continues, with <code>--on-error continue</code>) and returns a non-zero exit code on failure; <code>--output json</code> prints a machine-readable summary. The original positional form, <code>Dnp.ScriptRunner PostgreSQL "&lt;connection&gt;" "&lt;folder&gt;"</code>, still works. See the <a href="#quick-start">options table</a>.</p>
+        </details>
+        <details>
+          <summary><h3>Can ScriptRunner skip scripts that were already applied?</h3></summary>
+          <p>Yes. With <code>--journal</code> (or <code>JournalTable</code> in the .NET library), ScriptRunner records each <code>.sql</code> file it applies, with a SHA-256 checksum, in a table in the target database, and skips recorded files on later runs, so a deployment can run the whole folder every time. A script edited after it was applied fails the run by default. Combine it with <code>--transaction-per-file</code> so a failed file is rolled back and not recorded.</p>
         </details>
         <details>
           <summary><h3>Can I run SQL scripts from my own C# or .NET application?</h3></summary>
@@ -687,7 +735,7 @@ dotnet pack ScriptRunner.Core -c Release -o ./nupkg</code></pre></div>
         </details>
         <details>
           <summary><h3>What types of script files can it run?</h3></summary>
-          <p>ScriptRunner runs <code>.sql</code> files (with optional <code>GO</code> batch separators) and <code>.txt</code> script lists that name other scripts or nest further lists with <code>&gt;&gt;</code>. Statements can embed JSON, XML or text files with <code>&lt;DnPJson&gt;</code>, <code>&lt;DnPXml&gt;</code> and <code>&lt;DnPTxt&gt;</code> tags. From the .NET library you can also run inline SQL strings.</p>
+          <p>ScriptRunner runs <code>.sql</code> files (with optional <code>GO</code> batch separators, or <code>;</code> and Oracle <code>/</code> separators) and <code>.txt</code> script lists that name other scripts, nest further lists with <code>&gt;&gt;</code>, and document themselves with <code>#</code> or <code>--</code> comments. Statements can use <code>$(Variable)</code> tokens and embed JSON, XML or text files with <code>&lt;DnPJson&gt;</code>, <code>&lt;DnPXml&gt;</code> and <code>&lt;DnPTxt&gt;</code> tags. From the .NET library you can also run inline SQL strings.</p>
         </details>
         <details>
           <summary><h3>Is ScriptRunner free?</h3></summary>

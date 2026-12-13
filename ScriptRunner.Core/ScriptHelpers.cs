@@ -34,6 +34,25 @@ namespace Dnp.ScriptRunner
             return Path.IsPathRooted(normalized) ? normalized : Path.GetFullPath(Path.Combine(baseDirectory ?? string.Empty, normalized));
         }
 
+        /// <summary>
+        /// Removes a comment from a line of a .txt script list and trims it. A line starting with <c>#</c> or <c>--</c>
+        /// is entirely a comment; otherwise a <c>#</c> or <c>--</c> preceded by whitespace starts a trailing comment
+        /// (so file names that merely contain those characters still work). Returns an empty string when nothing remains.
+        /// </summary>
+        public static string StripListComment(string line)
+        {
+            var trimmed = line.Trim();
+            if (trimmed.StartsWith('#') || trimmed.StartsWith("--", StringComparison.Ordinal)) return string.Empty;
+
+            for (var i = 1; i < trimmed.Length; i++)
+            {
+                if (!char.IsWhiteSpace(trimmed[i - 1])) continue;
+                if (trimmed[i] == '#' || (trimmed[i] == '-' && i + 1 < trimmed.Length && trimmed[i + 1] == '-'))
+                    return trimmed.Substring(0, i).TrimEnd();
+            }
+            return trimmed;
+        }
+
         // File names are case-insensitive on Windows but case-sensitive on Linux.
         public static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
@@ -222,6 +241,38 @@ namespace Dnp.ScriptRunner
         private static string StripTrailingComma(string s) => s.Trim().TrimEnd(',');
         private static string StripQuotes(string s) => s.Trim().Trim('\'', '"');
 
+        private static readonly Regex VariableToken = new(@"\$\(([A-Za-z_][A-Za-z0-9_]*)\)", RegexOptions.Compiled);
+
+        /// <summary>
+        /// Replaces <c>$(Name)</c> tokens (sqlcmd style) with values from <paramref name="variables"/> (names are
+        /// case-insensitive), falling back to the environment variable of the same name when
+        /// <paramref name="useEnvironment"/> is true. Values are inserted verbatim. Throws
+        /// <see cref="ScriptVariableException"/> listing every name that has no value.
+        /// </summary>
+        public static string ReplaceVariables(string sql, IDictionary<string, string>? variables, bool useEnvironment = true)
+        {
+            if (sql.IndexOf("$(", StringComparison.Ordinal) < 0) return sql;
+
+            var lookup = variables == null
+                ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, string>(variables, StringComparer.OrdinalIgnoreCase);
+            var missing = new List<string>();
+
+            var result = VariableToken.Replace(sql, m =>
+            {
+                var name = m.Groups[1].Value;
+                if (lookup.TryGetValue(name, out var value)) return value;
+                var env = useEnvironment ? Environment.GetEnvironmentVariable(name) : null;
+                if (env != null) return env;
+                if (!missing.Contains(name, StringComparer.OrdinalIgnoreCase)) missing.Add(name);
+                return m.Value;
+            });
+
+            if (missing.Count > 0)
+                throw new ScriptVariableException(missing);
+            return result;
+        }
+
         // Replace all embedded tags found in sql with sanitized, SQL-escaped single-quoted literals.
         public static string ReplaceEmbeddedTags(string sql, string baseDirectory, Dictionary<string, string>? markers = null, bool enableDetection = true)
         {
@@ -236,10 +287,10 @@ namespace Dnp.ScriptRunner
                 {
                     fileContent = File.ReadAllText(filePath);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // if file not found, replace with empty string literal to avoid SQL error
-                    fileContent = string.Empty;
+                    // Never substitute an empty literal: that would silently write blank data
+                    throw new EmbeddedFileException(filePath, $"Embedded file could not be read: {filePath} ({ex.Message})", ex);
                 }
 
                 // if marker type is txt and detection enabled, try to detect JSON or XML
@@ -276,9 +327,9 @@ namespace Dnp.ScriptRunner
                 {
                     sanitized = SanitizeEmbeddedContent(fileContent, fileType);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    sanitized = string.Empty;
+                    throw new EmbeddedFileException(filePath, $"Embedded file is not valid {fileType}: {filePath} ({ex.Message})", ex);
                 }
 
                 // escape single quotes for SQL literal
@@ -314,5 +365,29 @@ namespace Dnp.ScriptRunner
             public DateTime? UpdatedAt { get; set; }
             public int Version { get; set; } = 1;
         }
+    }
+
+    /// <summary>Thrown when an embedded file tag points at a file that cannot be read or is not valid JSON/XML.</summary>
+    public sealed class EmbeddedFileException : Exception
+    {
+        public EmbeddedFileException(string filePath, string message, Exception? inner = null) : base(message, inner)
+        {
+            FilePath = filePath;
+        }
+
+        /// <summary>Full path of the embedded file that could not be read or parsed.</summary>
+        public string FilePath { get; }
+    }
+
+    /// <summary>Thrown when a script uses <c>$(Name)</c> variables that have no value.</summary>
+    public sealed class ScriptVariableException : Exception
+    {
+        public ScriptVariableException(IReadOnlyList<string> missingNames)
+            : base($"No value for script variable(s): {string.Join(", ", missingNames)}. Pass them as variables or set environment variables of the same name.")
+        {
+            MissingNames = missingNames;
+        }
+
+        public IReadOnlyList<string> MissingNames { get; }
     }
 }

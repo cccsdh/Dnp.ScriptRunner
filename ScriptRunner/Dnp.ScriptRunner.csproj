@@ -18,6 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Spectre.Console" Version="0.56.0" />
+    <PackageReference Include="System.CommandLine" Version="3.0.1" />
   </ItemGroup>
   <ItemGroup>
     <!-- The script engine and database providers live in the Dnp.ScriptRunner.Core library. -->

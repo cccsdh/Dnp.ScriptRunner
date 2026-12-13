@@ -20,10 +20,12 @@ For a walkthrough of every interactive prompt, including the schema create scrip
 
 - One SQL script runner for six database providers: PostgreSQL, SQL Server, MySQL, Oracle, DB2 and SQLite
 - Three ways to run: interactive console UI, non-interactive CLI, or direct calls from your own .NET code
-- Run one-off or batched scripts, `.txt` script lists with nested `>>` references, and `GO`-separated batches
+- Run one-off or batched scripts, `.txt` script lists with nested `>>` references and `#` / `--` comments (so a list can document the release), and `GO`-separated batches
 - Embed JSON, XML or text files into statements with `<DnPJson>`, `<DnPXml>` and `<DnPTxt>` tags
-- Timestamped run log for every run; CLI exit codes for CI/CD pipelines
-- Choose to stop, skip the file, or continue when a statement fails (prompted, or via a callback in the library)
+- Timestamped run log for every run; CLI exit codes and an optional JSON summary for CI/CD pipelines
+- Choose to stop, skip the file, or continue when a statement fails (prompted, `--on-error`, or a callback in the library)
+- Migration journal: record applied scripts with a checksum and skip them on later runs, so the same deploy can run every time
+- Optional transaction per file, `$(Variable)` substitution, dry run, per-statement timeout and `;` / Oracle `/` statement splitting
 - Generate a schema create script (DDL) directly from a live database connection, for any supported provider
 - Optionally include INSERT statements for existing table data alongside the generated schema
 - Windows x64 and Linux x64
@@ -83,47 +85,61 @@ Paths inside scripts (`.txt` list entries and embedded file tags such as `<DnPTx
 
 ## Command-line (non-interactive) mode
 
-ScriptRunner runs without any prompts when given at least three arguments: the database type, the connection string and the scripts directory. Any further arguments name specific files to run; without them, every `.sql` and `.txt` file in the directory runs in name order. This makes it easy to call from CI/CD pipelines, scheduled tasks, shell scripts or any other program that can start a process.
-
-Usage:
+ScriptRunner runs without any prompts when given command-line options. This makes it easy to call from CI/CD pipelines, scheduled tasks, shell scripts or any other program that can start a process.
 
 ```bash
-dotnet run --project ./ScriptRunner/Dnp.ScriptRunner.csproj -- <DatabaseType> "<ConnectionString>" "<ScriptsDirectory>" [file ...]
+Dnp.ScriptRunner --provider <DatabaseType> --connection "<ConnectionString>" --dir "<ScriptsDirectory>" [file ...] [options]
 ```
 
-Or after building the binary (on Linux, use `linux-x64/Dnp.ScriptRunner`):
+Run `Dnp.ScriptRunner --help` for the full list. The main options:
 
-```bash
-./ScriptRunner/bin/Release/net10.0/win-x64/Dnp.ScriptRunner.exe <DatabaseType> "<ConnectionString>" "<ScriptsDirectory>" [file ...]
-```
-
-Arguments:
-- DatabaseType: One of PostgreSQL, SqlServer, Sqlite, MySQL, Oracle, DB2 (case-insensitive)
-- ConnectionString: The full connection string for the selected provider (wrap in quotes if it contains spaces)
-- ScriptsDirectory: Full path to the folder containing .sql and .txt scripts to execute
-- file (optional): One or more `.sql` / `.txt` files to run, in order, relative to ScriptsDirectory or absolute
+| Option | Meaning |
+|---|---|
+| `-p`, `--provider` | PostgreSQL, SqlServer, Sqlite, MySQL, Oracle or DB2 (case-insensitive) |
+| `-c`, `--connection` | Connection string. If omitted, read from the `SCRIPTRUNNER_CONNECTION` environment variable, which keeps passwords out of the command line |
+| `-d`, `--dir` | Scripts directory. With no files named, every `.sql`/`.txt` file in it runs in name order |
+| `file ...` | Specific `.sql` / `.txt` files to run, in order, relative to the scripts directory or absolute |
+| `--on-error stop\|continue\|skip-file` | What to do when a statement fails (default `stop`) |
+| `--journal` | Record each applied `.sql` file (with a SHA-256 checksum) in a journal table and skip it on later runs |
+| `--journal-table <name>` | Journal table name, optionally `schema.table` (default `ScriptRunnerJournal`; created if missing). Used with `--journal` |
+| `--journal-mismatch fail\|warn` | When a journaled script has changed since it was applied: fail and stop the run (default), or skip it with a warning |
+| `--transaction-per-file` | Run each `.sql` file in a transaction and roll it back if any statement fails. MySQL and Oracle commit DDL implicitly, so `CREATE`/`ALTER`/`DROP` cannot be rolled back there |
+| `--var Name=Value` | Replace `$(Name)` in scripts (repeatable). Names without a `--var` fall back to environment variables. Substitution only happens when at least one `--var` is given |
+| `--dry-run` | Show the statements that would run (after variables and embedded files are resolved) without executing anything |
+| `--separator go\|semicolon\|oracle-slash` | How scripts are split into statements (default: `GO` lines only) |
+| `--timeout <seconds>` | Per-statement timeout (default 1800, `0` = none) |
+| `--log-dir <dir>` | Where to write the run log (default: the scripts directory) |
+| `-o`, `--output json` | Print a machine-readable summary on stdout; progress goes to stderr |
+| `--save` | Save the connection string and directory to the user settings for the interactive mode (not done by default) |
+| `--workflow-upsert` | Treat `INSERT INTO Workflows` statements that use an embedded file tag as an upsert keyed on `Name` (off by default) |
+| `-h`, `--help` / `--version` | Show all options / the version |
 
 Examples:
 
 ```bash
 # Run everything in the folder
-dotnet run --project ./ScriptRunner/Dnp.ScriptRunner.csproj -- PostgreSQL "Host=localhost;Username=app;Password=pass;Database=mydb" "C:\scripts"
+Dnp.ScriptRunner -p PostgreSQL -c "Host=localhost;Username=app;Password=pass;Database=mydb" -d /srv/sql
 
-# Run two specific files
-./Dnp.ScriptRunner SqlServer "Server=.;Database=app;Trusted_Connection=True;TrustServerCertificate=True" /srv/sql 01_schema.sql release.txt
+# Deploy step: connection from the environment, skip scripts already applied, JSON summary for the pipeline
+export SCRIPTRUNNER_CONNECTION="Server=db;Database=app;User Id=deploy;Password=$DB_PASSWORD;TrustServerCertificate=True"
+Dnp.ScriptRunner -p SqlServer -d ./sql --journal --transaction-per-file --var Env=prod -o json > deploy-result.json
+
+# Preview what would run
+Dnp.ScriptRunner -p Sqlite -c "Data Source=app.db" -d ./sql --dry-run
 ```
 
-In CLI mode the run stops at the first failed statement. A timestamped `script-run-results-<timestamp>.log` is written to the scripts directory, and the process exits with:
+The original positional form, `Dnp.ScriptRunner <DatabaseType> "<ConnectionString>" "<ScriptsDirectory>" [file ...]`, still works and accepts the options above too.
+
+A timestamped `script-run-results-<timestamp>.log` is written for every run, and the process exits with:
 
 | Exit code | Meaning |
 |---|---|
 | `0` | All statements succeeded (or there was nothing to run) |
-| `1` | One or more statements failed, or the run was cancelled (Ctrl+C) |
+| `1` | One or more statements failed, a journaled script changed, or the run was cancelled (Ctrl+C) |
 | `2` | Unknown database type |
 | `3` | Scripts directory not found |
-| `5` | Fatal error, such as the connection could not be opened (details in `error_info.json`) |
-
-When run in CLI mode, the application will automatically persist the supplied connection string and scripts directory into Settings if they are not already present.
+| `5` | Fatal error, such as the connection could not be opened (details in the run log) |
+| `6` | Invalid or missing command-line arguments |
 
 
 ## Use as a library (call from your own programs)
@@ -138,6 +154,8 @@ var result = await SqlScriptRunner.RunAsync(
     {
         ScriptDirectory = "/srv/app/sql",                 // all .sql/.txt files, in name order
         ErrorAction = ScriptErrorAction.Stop,             // or Continue / SkipFile, or decide per failure with OnError
+        JournalTable = "ScriptRunnerJournal",             // optional: skip scripts already applied
+        TransactionPerFile = true,                        // optional: roll back a file that fails
         OnEvent = e => Console.WriteLine(e.Message)       // progress: file started, statement ok/failed, warnings
     });
 

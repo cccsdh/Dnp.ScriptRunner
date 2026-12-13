@@ -34,6 +34,32 @@ namespace Dnp.ScriptRunner
         Stop
     }
 
+    /// <summary>How a script is split into the statements (batches) sent to the database one at a time.</summary>
+    public enum StatementSeparator
+    {
+        /// <summary>Split only on lines containing just <c>GO</c>. Everything between is sent as one batch. The default.</summary>
+        GoOnly,
+        /// <summary>
+        /// Also split on <c>;</c> outside quotes, comments, dollar-quoted bodies and BEGIN…END/CASE…END blocks.
+        /// For drivers that accept one statement per command.
+        /// </summary>
+        Semicolon,
+        /// <summary>
+        /// Oracle SQL*Plus style: a line containing just <c>/</c> ends a PL/SQL block; plain SQL is split on <c>;</c>,
+        /// with the trailing semicolon removed (Oracle rejects it).
+        /// </summary>
+        OracleSlash
+    }
+
+    /// <summary>What to do when a script already recorded in the journal has changed since it was applied.</summary>
+    public enum JournalMismatchAction
+    {
+        /// <summary>Report a warning and skip the script.</summary>
+        Warn,
+        /// <summary>Record a failure and stop the run.</summary>
+        Fail
+    }
+
     /// <summary>Settings for a single <see cref="SqlScriptRunner.RunAsync"/> call.</summary>
     public sealed class ScriptRunOptions
     {
@@ -76,5 +102,45 @@ namespace Dnp.ScriptRunner
 
         /// <summary>When true, &lt;DnPTxt&gt; embedded files that contain JSON or XML are detected and normalized as such.</summary>
         public bool EnableEmbeddedTypeDetection { get; set; } = true;
+
+        /// <summary>Seconds each statement may run before it times out. Defaults to 1800 (30 minutes); 0 means no limit.</summary>
+        public int CommandTimeout { get; set; } = 1800;
+
+        /// <summary>
+        /// Values for <c>$(Name)</c> tokens in scripts. When set (even empty), every <c>$(Name)</c> token is replaced,
+        /// falling back to the environment variable of the same name; an unknown name fails the statement.
+        /// When null (the default) scripts are sent unchanged.
+        /// </summary>
+        public IDictionary<string, string>? Variables { get; set; }
+
+        /// <summary>
+        /// Run each .sql file in its own transaction: committed when every statement succeeds, rolled back otherwise.
+        /// MySQL and Oracle commit DDL implicitly, so CREATE/ALTER/DROP cannot be rolled back there.
+        /// </summary>
+        public bool TransactionPerFile { get; set; }
+
+        /// <summary>
+        /// Resolve files, variables and embedded tags and report each statement (<see cref="ScriptRunEventKind.StatementPlanned"/>)
+        /// without executing anything. No connection is opened unless <see cref="JournalTable"/> is set.
+        /// </summary>
+        public bool DryRun { get; set; }
+
+        /// <summary>
+        /// Name of a table (optionally schema-qualified) that records each applied .sql file with a checksum. Files already
+        /// recorded are skipped on later runs. The table is created if missing. Null (the default) disables the journal.
+        /// </summary>
+        public string? JournalTable { get; set; }
+
+        /// <summary>What to do when a journaled script has changed since it was applied. Defaults to <see cref="JournalMismatchAction.Fail"/>.</summary>
+        public JournalMismatchAction JournalMismatch { get; set; } = JournalMismatchAction.Fail;
+
+        /// <summary>How scripts are split into statements. Defaults to <see cref="Dnp.ScriptRunner.StatementSeparator.GoOnly"/>.</summary>
+        public StatementSeparator StatementSeparator { get; set; } = StatementSeparator.GoOnly;
+
+        /// <summary>
+        /// Treat <c>INSERT INTO Workflows ... VALUES (...)</c> statements that use an embedded file tag as an upsert keyed
+        /// on Name (update if the row exists, insert otherwise). Off by default.
+        /// </summary>
+        public bool EnableWorkflowUpsert { get; set; }
     }
 }

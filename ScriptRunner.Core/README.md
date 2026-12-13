@@ -62,6 +62,22 @@ ScriptRunResult result = await SqlScriptRunner.RunAsync(options, cancellationTok
 Console.WriteLine($"{result.StatementsSucceeded} ok, {result.StatementsFailed} failed in {result.Elapsed}");
 ```
 
+## Run migrations on every startup
+
+With a journal, each `.sql` file is recorded once it succeeds and skipped on later runs, so the same folder can be
+applied at every deploy or application start:
+
+```csharp
+var result = await SqlScriptRunner.RunAsync(new ScriptRunOptions(DatabaseProvider.PostgreSQL, connectionString)
+{
+    ScriptDirectory = Path.Combine(AppContext.BaseDirectory, "migrations"),
+    JournalTable = "ScriptRunnerJournal",        // created if missing
+    TransactionPerFile = true,                   // a failed file is rolled back and not journaled
+    Variables = new Dictionary<string, string> { ["Schema"] = "app" }   // $(Schema) in the scripts
+});
+// result.SkippedFiles: already applied. A script edited after it was applied fails the run (JournalMismatch).
+```
+
 ## Run inline SQL
 
 ```csharp
@@ -90,6 +106,7 @@ File.WriteAllText("schema.sql", ddl);
 | `SqlScriptRunner.GenerateSchemaScript(provider, conn, includeData)` | Return DDL for schemas, tables, views, functions, procedures and triggers, plus optional `INSERT`s. |
 | `SqlScriptRunner.GetScriptFiles(directory)` | The `.sql`/`.txt` files a folder run would use, in order. |
 | `SqlScriptRunner.TryParseProvider(text, out provider)` | Case-insensitive provider name parsing, handy for config files and CLI arguments. |
+| `SqlScriptRunner.IsValidJournalTableName(name)` | Whether a name is accepted for `JournalTable`. |
 
 **`ScriptRunOptions`**
 
@@ -104,16 +121,29 @@ File.WriteAllText("schema.sql", ddl);
 | `Log` | `null` | `TextWriter` that receives a timestamped line per event. |
 | `EmbeddedFileMarkers` | built-in `<DnPJson>`, `<DnPXml>`, `<DnPTxt>` | Custom embedded-file tags. |
 | `EnableEmbeddedTypeDetection` | `true` | Detect JSON/XML inside `<DnPTxt>` files. |
+| `CommandTimeout` | `1800` | Seconds per statement; `0` means no limit. |
+| `Variables` | `null` | Values for `$(Name)` tokens, falling back to environment variables. `null` disables substitution. |
+| `TransactionPerFile` | `false` | Commit each `.sql` file on success, roll it back on failure or cancellation. |
+| `JournalTable` | `null` | Table that records applied `.sql` files (relative path + SHA-256); applied files are skipped. |
+| `JournalMismatch` | `Fail` | When a journaled file changed: `Fail` (record a failure and stop) or `Warn` (skip it). |
+| `DryRun` | `false` | Report each statement as `StatementPlanned` without executing. No connection unless `JournalTable` is set. |
+| `StatementSeparator` | `GoOnly` | `GoOnly`, `Semicolon`, or `OracleSlash` (SQL*Plus `/` blocks). |
+| `EnableWorkflowUpsert` | `false` | Treat `INSERT INTO Workflows` statements with an embedded file tag as an upsert on `Name`. |
 
-**`ScriptRunResult`**: `Success`, `StatementsSucceeded`, `StatementsFailed`, `Failures` (file, statement number,
-SQL and error for each), `Stopped`, `ExecutedFiles`, `Elapsed`.
+**`ScriptRunResult`**: `Success`, `StatementsSucceeded`, `StatementsFailed`, `StatementsPlanned`, `Failures` (file,
+statement number, SQL, error, provider `ErrorCode` and `Exception` for each), `Stopped`, `ExecutedFiles`,
+`SkippedFiles`, `RolledBackFiles`, `Elapsed`.
 
 **Behavior notes**
 
-- Statements are separated by lines containing only `GO` (any provider).
-- `.txt` files are script lists: one path per line, `>>` for a nested list. Each file runs at most once per run.
-- Statement failures are reported in the result, not thrown. Connection failures throw the provider's exception, and
-  cancelling the token throws `OperationCanceledException`.
+- Statements are separated by lines containing only `GO` (any provider), unless `StatementSeparator` says otherwise.
+- `.txt` files are script lists: one path per line, `>>` for a nested list, and `#` or `--` for comments (a whole line,
+  or trailing after whitespace). Each file runs at most once per run.
+- Statement failures are reported in the result, not thrown. That includes a missing `$(variable)` and an embedded
+  file that is missing or not valid JSON/XML. Connection failures throw the provider's exception, and cancelling the
+  token throws `OperationCanceledException`. Cancellation also interrupts a statement that is already running.
+- The journal keys files by their path relative to `ScriptDirectory` and ignores line-ending differences in the
+  checksum. A file is journaled only when all its statements succeed.
 - The library never prompts, never reads `script-runner-settings.json` and writes nothing to disk except your `Log`.
 
 Licensed under the MIT License. Source, console app and full documentation:
