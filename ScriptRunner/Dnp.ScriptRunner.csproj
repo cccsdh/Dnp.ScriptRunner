@@ -56,10 +56,10 @@
   <!-- IBM ships a separate DB2 driver package per OS; both expose the IBM.Data.Db2 namespace. The Core library only
        compiles against it, so the app supplies the runtime driver for its platform. -->
   <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('linux'))">
-    <PackageReference Include="Net.IBM.Data.Db2-lnx" Version="10.0.0.200" />
+    <PackageReference Include="Net.IBM.Data.Db2-lnx" Version="10.0.0.400" />
   </ItemGroup>
   <ItemGroup Condition="!$(RuntimeIdentifier.StartsWith('linux'))">
-    <PackageReference Include="Net.IBM.Data.Db2" Version="10.0.0.200" />
+    <PackageReference Include="Net.IBM.Data.Db2" Version="10.0.0.400" />
   </ItemGroup>
   <ItemGroup>
     <Folder Include="images\" />
