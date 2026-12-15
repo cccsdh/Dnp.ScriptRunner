@@ -1,7 +1,7 @@
 # ScriptRunner
 
-[![Windows Build and Release](https://github.com/cccsdh/Dnp.ScriptRunner/actions/workflows/build-windows.yml/badge.svg)](https://github.com/cccsdh/Dnp.ScriptRunner/actions/workflows/build-windows.yml)
-[![Linux Build and Release](https://github.com/cccsdh/Dnp.ScriptRunner/actions/workflows/build-linux.yml/badge.svg)](https://github.com/cccsdh/Dnp.ScriptRunner/actions/workflows/build-linux.yml)
+[![Windows Build and Release](https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner/actions/workflows/build-windows.yml/badge.svg)](https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner/actions/workflows/build-windows.yml)
+[![Linux Build and Release](https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner/actions/workflows/build-linux.yml/badge.svg)](https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner/actions/workflows/build-linux.yml)
 
 ScriptRunner is a free, open-source **SQL script runner** for **PostgreSQL, SQL Server, MySQL, Oracle, IBM DB2 and SQLite**, built on .NET 10. Use it three ways, all backed by the same engine:
 
@@ -13,7 +13,7 @@ ScriptRunner is a free, open-source **SQL script runner** for **PostgreSQL, SQL 
 
 It runs `.sql` files, `.txt` script lists and inline SQL in a reproducible, auditable way, and can generate a schema create script (DDL, optionally with data) from any live database.
 
-Website and documentation: **https://cccsdh.github.io/Dnp.ScriptRunner/**, including a [guide to running SQL migrations with the journal](https://cccsdh.github.io/Dnp.ScriptRunner/sql-migrations/).
+Website and documentation: **https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/**, including a [guide to running SQL migrations with the journal](https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/sql-migrations/).
 
 For a walkthrough of every interactive prompt, including the schema create script feature, see the [User Guide](USER_GUIDE.md). For the library API, see [ScriptRunner.Core/README.md](ScriptRunner.Core/README.md).
 
@@ -39,7 +39,7 @@ For a walkthrough of every interactive prompt, including the schema create scrip
 
 ## Download
 
-Each release on the [Releases](https://github.com/cccsdh/Dnp.ScriptRunner/releases) page has one download per platform (each includes the example scripts in an `examples` folder); the tool and library are on nuget.org:
+Each release on the [Releases](https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner/releases) page has one download per platform (each includes the example scripts in an `examples` folder); the tool and library are on nuget.org:
 
 - Windows x64: `ScriptRunner-win-x64-<version>.zip`, run `Dnp.ScriptRunner.exe`
 - Linux x64: `ScriptRunner-linux-x64-<version>.tar.gz`, extract with `tar -xzf` and run `./Dnp.ScriptRunner`

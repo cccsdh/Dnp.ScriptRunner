@@ -29,7 +29,7 @@ scriptrunner -p PostgreSQL -c "Host=db;Database=app;Username=deploy;Password=...
 ```
 
 - `--journal` records each applied script (with a checksum) in a table and skips it on later runs, so the same
-  command can run on every deploy. See the [SQL migrations guide](https://cccsdh.github.io/Dnp.ScriptRunner/sql-migrations/).
+  command can run on every deploy. See the [SQL migrations guide](https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/sql-migrations/).
 - The connection string can come from the `SCRIPTRUNNER_CONNECTION` environment variable instead of `-c`.
 - `-o json` prints a machine-readable summary; the exit code is non-zero on any failure.
 - `scriptrunner --help` lists every option.
@@ -45,10 +45,10 @@ scriptrunner --copy-examples ./scriptrunner-examples
 
 ## More
 
-- Website and documentation: <https://cccsdh.github.io/Dnp.ScriptRunner/>
-- Full command-line reference: <https://github.com/cccsdh/Dnp.ScriptRunner#command-line-non-interactive-mode>
+- Website and documentation: <https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/>
+- Full command-line reference: <https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner#command-line-non-interactive-mode>
 - To run scripts from your own .NET code, use the library package
   [DoughnutsPublishing.ScriptRunner](https://www.nuget.org/packages/DoughnutsPublishing.ScriptRunner).
-- Source, issues and releases: <https://github.com/cccsdh/Dnp.ScriptRunner>
+- Source, issues and releases: <https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner>
 
 Licensed under the MIT License.
