@@ -121,7 +121,7 @@ jobs:
 
       # Publish to nuget.org (package + .snupkg symbols) with Trusted Publishing: no long-lived API key. NuGet/login
       # trades this run's GitHub OIDC token for a temporary API key (valid 1 hour, one use). Needs:
-      #   - a Trusted Publishing policy on nuget.org: owner cccsdh, repository Dnp.ScriptRunner,
+      #   - a Trusted Publishing policy on nuget.org: owner cccsdh, repository DoughnutsPublishing.ScriptRunner,
       #     workflow file build-windows.yml, covering the DoughnutsPublishing.ScriptRunner* package IDs
       #   - a NUGET_USER repository secret holding the nuget.org profile name (not the email address)
       # Without NUGET_USER the publish is skipped.

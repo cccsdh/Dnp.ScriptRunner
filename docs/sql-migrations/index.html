@@ -7,22 +7,22 @@
   <meta name="description" content="Run plain .sql migration scripts on every deploy and only apply the new ones. Dnp.ScriptRunner keeps a journal table with a checksum per script, for PostgreSQL, SQL Server, MySQL, Oracle, DB2 and SQLite, from the command line, CI/CD or your .NET app.">
   <meta name="author" content="S. Doug Hunt">
   <meta name="robots" content="index, follow, max-image-preview:large">
-  <link rel="canonical" href="https://cccsdh.github.io/Dnp.ScriptRunner/sql-migrations/">
+  <link rel="canonical" href="https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/sql-migrations/">
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <meta name="theme-color" content="#0d0f12">
 
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="ScriptRunner">
-  <meta property="og:url" content="https://cccsdh.github.io/Dnp.ScriptRunner/sql-migrations/">
+  <meta property="og:url" content="https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/sql-migrations/">
   <meta property="og:title" content="SQL Database Migrations for .NET with a Journal">
   <meta property="og:description" content="Run a folder of plain .sql scripts on every deploy; a journal table with a checksum per script makes sure each one is applied exactly once. PostgreSQL, SQL Server, MySQL, Oracle, DB2 and SQLite.">
-  <meta property="og:image" content="https://cccsdh.github.io/Dnp.ScriptRunner/images/og-image.png">
+  <meta property="og:image" content="https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/images/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="SQL Database Migrations for .NET with a Journal">
   <meta name="twitter:description" content="Apply only new .sql scripts on every deploy, with a checksummed journal table. Six databases, CLI, CI/CD or .NET library. Free and open source.">
-  <meta name="twitter:image" content="https://cccsdh.github.io/Dnp.ScriptRunner/images/og-image.png">
+  <meta name="twitter:image" content="https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/images/og-image.png">
 
   <script type="application/ld+json">
   {
@@ -30,13 +30,13 @@
     "@type": "TechArticle",
     "headline": "SQL database migrations for .NET with a journal",
     "description": "How to run a folder of plain .sql migration scripts on every deploy with Dnp.ScriptRunner, applying only new scripts by recording each applied script and its checksum in a journal table.",
-    "url": "https://cccsdh.github.io/Dnp.ScriptRunner/sql-migrations/",
-    "image": "https://cccsdh.github.io/Dnp.ScriptRunner/images/og-image.png",
+    "url": "https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/sql-migrations/",
+    "image": "https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/images/og-image.png",
     "dateModified": "2026-12-13",
     "proficiencyLevel": "Beginner",
     "author": { "@type": "Person", "name": "S. Doug Hunt" },
     "publisher": { "@type": "Organization", "name": "Doughnuts Publishing" },
-    "about": { "@type": "SoftwareApplication", "name": "Dnp.ScriptRunner", "url": "https://cccsdh.github.io/Dnp.ScriptRunner/" }
+    "about": { "@type": "SoftwareApplication", "name": "Dnp.ScriptRunner", "url": "https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/" }
   }
   </script>
   <script type="application/ld+json">
@@ -44,8 +44,8 @@
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     "itemListElement": [
-      { "@type": "ListItem", "position": 1, "name": "ScriptRunner", "item": "https://cccsdh.github.io/Dnp.ScriptRunner/" },
-      { "@type": "ListItem", "position": 2, "name": "SQL migrations", "item": "https://cccsdh.github.io/Dnp.ScriptRunner/sql-migrations/" }
+      { "@type": "ListItem", "position": 1, "name": "ScriptRunner", "item": "https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/" },
+      { "@type": "ListItem", "position": 2, "name": "SQL migrations", "item": "https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/sql-migrations/" }
     ]
   }
   </script>
@@ -97,7 +97,7 @@
       <a class="opt" href="#how-it-works">How it works</a>
       <a class="opt" href="#ci">CI/CD</a>
       <a class="opt" href="#faq">FAQ</a>
-      <a href="https://github.com/cccsdh/Dnp.ScriptRunner">GitHub</a>
+      <a href="https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner">GitHub</a>
     </nav>
   </div>
 </header>
@@ -109,7 +109,7 @@
       <h1>SQL database migrations<br><span class="hl">with a journal.</span></h1>
       <p class="lede">Keep your schema changes as plain <code>.sql</code> files, run the whole folder on every deploy, and let ScriptRunner apply only the scripts this database hasn't seen yet. It works the same way for <strong>PostgreSQL, SQL Server, MySQL, Oracle, DB2 and SQLite</strong>, from the command line, a CI/CD pipeline or your own .NET application.</p>
       <div class="cta">
-        <a class="btn primary" href="https://github.com/cccsdh/Dnp.ScriptRunner/releases/latest">Download ScriptRunner</a>
+        <a class="btn primary" href="https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner/releases/latest">Download ScriptRunner</a>
         <a class="btn" href="#how-it-works">How it works</a>
       </div>
     </div>
@@ -216,7 +216,7 @@ All selected scripts processed. 1 statement(s) succeeded, 0 failed, 4 file(s) sk
         <span class="s">$"Migration failed: {result.Failures[0].FilePath}: {result.Failures[0].Error}"</span>);
 
 <span class="c">// result.ExecutedFiles: applied now; result.SkippedFiles: applied earlier</span></code></pre></div>
-      <p style="margin-top:12px;color:var(--muted);font-size:15px">Install from NuGet with <code>dotnet add package DoughnutsPublishing.ScriptRunner</code>. The full option list is in the <a href="https://github.com/cccsdh/Dnp.ScriptRunner/blob/main/ScriptRunner.Core/README.md">library README</a>.</p>
+      <p style="margin-top:12px;color:var(--muted);font-size:15px">Install from NuGet with <code>dotnet add package DoughnutsPublishing.ScriptRunner</code>. The full option list is in the <a href="https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner/blob/main/ScriptRunner.Core/README.md">library README</a>.</p>
     </div>
   </section>
 
@@ -295,12 +295,12 @@ All selected scripts processed. 1 statement(s) succeeded, 0 failed, 4 file(s) sk
 
 <footer>
   <div class="wrap">
-    <span>&copy; 2026 Doughnuts Publishing &middot; Released under the <a href="https://github.com/cccsdh/Dnp.ScriptRunner/blob/main/LICENSE">MIT License</a></span>
+    <span>&copy; 2026 Doughnuts Publishing &middot; Released under the <a href="https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner/blob/main/LICENSE">MIT License</a></span>
     <nav>
       <a href="../">ScriptRunner home</a>
-      <a href="https://github.com/cccsdh/Dnp.ScriptRunner">Source</a>
-      <a href="https://github.com/cccsdh/Dnp.ScriptRunner/releases">Releases</a>
-      <a href="https://github.com/cccsdh/Dnp.ScriptRunner/blob/main/USER_GUIDE.md">User Guide</a>
+      <a href="https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner">Source</a>
+      <a href="https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner/releases">Releases</a>
+      <a href="https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner/blob/main/USER_GUIDE.md">User Guide</a>
       <button class="theme-toggle" type="button" id="theme-toggle">Toggle theme</button>
     </nav>
   </div>

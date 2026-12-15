@@ -31,11 +31,11 @@
     <Description>ScriptRunner as a .NET tool: run SQL scripts and migrations against PostgreSQL, SQL Server, MySQL, Oracle, DB2 and SQLite from an interactive console UI or the command line (CI/CD), with a checksummed migration journal and schema create script generation. Install with dotnet tool install -g DoughnutsPublishing.ScriptRunner.Tool and run scriptrunner.</Description>
     <PackageTags>sql;sql-script-runner;database;migration;migrations;database-migrations;dotnet-tool;cli;postgresql;sqlserver;mysql;oracle;db2;sqlite;devops;ci-cd</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://cccsdh.github.io/Dnp.ScriptRunner/</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/cccsdh/Dnp.ScriptRunner</RepositoryUrl>
+    <PackageProjectUrl>https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>https://github.com/cccsdh/Dnp.ScriptRunner/releases</PackageReleaseNotes>
+    <PackageReleaseNotes>https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner/releases</PackageReleaseNotes>
   </PropertyGroup>
   <ItemGroup Condition="'$(PackTool)' == 'true'">
     <None Include="tool-README.md" Pack="true" PackagePath="README.md" />

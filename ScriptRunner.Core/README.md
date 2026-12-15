@@ -6,7 +6,7 @@ The `Dnp.ScriptRunner.Core` library (namespace `Dnp.ScriptRunner`), published on
 **PostgreSQL, SQL Server, MySQL, Oracle, IBM DB2 and SQLite** directly from your own application, and generate
 schema create scripts (DDL, optionally with data) from a live database.
 
-This is the same engine that powers the [ScriptRunner](https://cccsdh.github.io/Dnp.ScriptRunner/) console app's
+This is the same engine that powers the [ScriptRunner](https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/) console app's
 interactive UI and command-line mode, packaged as a class library with no console or UI dependency, so you can call it
 from an ASP.NET Core startup, a worker service, a deployment tool, an integration-test fixture or any other .NET program.
 
@@ -145,6 +145,6 @@ statement number, SQL, error, provider `ErrorCode` and `Exception` for each), `S
   checksum. A file is journaled only when all its statements succeed.
 - The library never prompts, never reads `script-runner-settings.json` and writes nothing to disk except your `Log`.
 
-Licensed under the MIT License. Website: <https://cccsdh.github.io/Dnp.ScriptRunner/> (including a
-[SQL migrations guide](https://cccsdh.github.io/Dnp.ScriptRunner/sql-migrations/)). Source, console app and full
-documentation: <https://github.com/cccsdh/Dnp.ScriptRunner>.
+Licensed under the MIT License. Website: <https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/> (including a
+[SQL migrations guide](https://cccsdh.github.io/DoughnutsPublishing.ScriptRunner/sql-migrations/)). Source, console app and full
+documentation: <https://github.com/cccsdh/DoughnutsPublishing.ScriptRunner>.
